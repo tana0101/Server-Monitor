@@ -3,6 +3,7 @@ import eventlet
 eventlet.monkey_patch()
 
 import json
+import shlex
 import threading
 import time
 import traceback
@@ -17,6 +18,7 @@ from flask_socketio import SocketIO
 SERVERS_FILE = "servers.json"
 POLL_INTERVAL = 5  # seconds
 HISTORY_LEN = 120  # keep last N datapoints per server (matches frontend)
+USER_FULLNAME_CACHE_TTL = 3600  # seconds (per-server fullname cache TTL)
 
 # --- Global store ---
 # metrics_store[server_name] = {
@@ -319,14 +321,23 @@ def ensure_gpu_history(name, gpu_count):
     while len(ghist) > gpu_count:
         ghist.pop()
 
-user_fullname_cache = {}
+user_fullname_cache = {}  # {(server_name, username): (fullname, expires_at)}
 
-def get_fullname_for_user(client, username):
-    if username in user_fullname_cache:
-        return user_fullname_cache[username]
-    out, _ = ssh_run_command(client, f"getent passwd {username} | cut -d: -f5")
-    fullname = out.strip() if out else ""
-    user_fullname_cache[username] = fullname
+def get_fullname_for_user(client, server_name, username):
+    now = time.monotonic()
+    key = (server_name, username)
+    cached = user_fullname_cache.get(key)
+    if cached is not None:
+        fullname, expires_at = cached
+        if now < expires_at:
+            return fullname
+
+    safe_user = shlex.quote(username)
+    out, _ = ssh_run_command(client, f"getent passwd {safe_user} | cut -d: -f5")
+    first_line = out.splitlines()[0] if out and out.strip() else ""
+    # GECOS 欄位以 ',' 分隔（如 "Name,,,"），僅取第一段
+    fullname = first_line.split(",", 1)[0].strip()
+    user_fullname_cache[key] = (fullname, now + USER_FULLNAME_CACHE_TTL)
     return fullname
 
 def poll_server_loop(server_info):
@@ -393,8 +404,8 @@ def poll_server_loop(server_info):
                 procs = parse_nvidia_procs(out_procs)
 
                 if procs:
-                    # 把 pid -> user 一次查出（避免逐一 ps 太慢）
-                    out_ps, _ = ssh_run_command(client, "ps -eo pid=,user=")
+                    # 把 pid -> user 一次查出（指定寬度避免長帳號被截斷成 UID）
+                    out_ps, _ = ssh_run_command(client, "ps -eo pid=,user:64=")
                     pid2user = {}
                     for line in out_ps.splitlines():
                         try:
@@ -410,7 +421,7 @@ def poll_server_loop(server_info):
                         if idx is None:
                             continue
                         user = pid2user.get(r["pid"], "?")
-                        fullname = get_fullname_for_user(client, user) if user not in ("?", "") else ""
+                        fullname = get_fullname_for_user(client, name, user) if user not in ("?", "") else ""
                         r["user"] = user
                         r["fullname"] = fullname
                         gpus[idx]["procs"].append(r)
