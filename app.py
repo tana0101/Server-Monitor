@@ -28,8 +28,13 @@ HISTORY_LEN = 120  # keep last N datapoints per server (matches frontend)
 #   "history": {"gpus": [deque([...]), deque([...]), ...]}  # per-GPU util history
 # }
 metrics_store = {}
+server_order = {}  # {server_name: index in servers.json}
 
 app = Flask(__name__)
+if hasattr(app, "json"):
+    app.json.sort_keys = False
+else:
+    app.config["JSON_SORT_KEYS"] = False
 socketio = SocketIO(
     app,
     cors_allowed_origins="*",
@@ -335,6 +340,7 @@ def poll_server_loop(server_info):
                 # 推播統一結構，明確告知離線
                 socketio.emit("server_update", {
                     "name": name,
+                    "order": server_order.get(name),
                     "online": False,
                     "error": err_msg,
                     "metrics": None
@@ -438,6 +444,7 @@ def poll_server_loop(server_info):
             # push realtime
             socketio.emit("server_update", {
                 "name": name,
+                "order": server_order.get(name),
                 "online": True,
                 "error": None,
                 "metrics": rec
@@ -451,6 +458,7 @@ def poll_server_loop(server_info):
             
             socketio.emit("server_update", {
                 "name": name,
+                "order": server_order.get(name),
                 "online": False,
                 "error": err_msg,
                 "metrics": None
@@ -475,10 +483,15 @@ def index():
 def api_servers():
     include_history = request.args.get("history", "1").lower() not in ("0", "false", "no")
     snapshot = {}
-    for k, v in metrics_store.items():
+    ordered_names = list(server_order.keys()) + [k for k in metrics_store.keys() if k not in server_order]
+    for idx, k in enumerate(ordered_names):
+        if k not in metrics_store:
+            continue
+        v = metrics_store[k]
         is_online = v.get("online", False)
         last_error = v.get("last_error")
         entry = {
+            "order": server_order.get(k, idx),
             "online": is_online,
             "error": last_error,
             "last_error": last_error,
@@ -509,8 +522,9 @@ def api_servers():
 def start_pollers():
     with open(SERVERS_FILE, "r") as f:
         servers = json.load(f)
-    for s in servers:
+    for idx, s in enumerate(servers):
         name = s.get("name") or s["host"]
+        server_order.setdefault(name, idx)
         metrics_store.setdefault(name, {})
         t = threading.Thread(target=poll_server_loop, args=(s,), daemon=True)
         t.start()

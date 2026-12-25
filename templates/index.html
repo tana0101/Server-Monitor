@@ -91,7 +91,27 @@
       const FALLBACK_POLL_MS = 5000;
       const SOCKET_STALE_MS = 15000; // 超過 15s 沒收到 WebSocket 更新（或已斷線）才啟用 fallback polling
 
-      function createServerCard(name, serverData) {
+      function placeCardInOrder(name, order) {
+        const st = store[name];
+        if (!st || !st.card) return;
+        if (typeof order === 'number' && Number.isFinite(order)) {
+          st.order = order;
+        }
+        const container = document.getElementById('servers');
+        if (st.order == null) {
+          if (!st.card.parentNode) container.appendChild(st.card);
+          return;
+        }
+        const nextCard = Object.values(store)
+          .filter(other => other && other !== st && other.card && other.card.parentNode === container && other.order != null && other.order > st.order)
+          .sort((a, b) => a.order - b.order)[0]?.card || null;
+
+        if (st.card.parentNode !== container || st.card.nextElementSibling !== nextCard) {
+          container.insertBefore(st.card, nextCard);
+        }
+      }
+
+      function createServerCard(name, serverData, order) {
         const card = document.createElement('div');
         card.className = 'server';
         card.id = 'srv-' + name;
@@ -107,9 +127,12 @@
           <div class="kv"><b>GPUs:</b> <span class="gpus">-</span></div>
           <div class="gpu-grid"></div>
         `;
-        document.getElementById('servers').appendChild(card);
-
-        store[name] = { card, gpuCharts: [] };
+        store[name] = {
+          card,
+          gpuCharts: [],
+          order: typeof order === 'number' && Number.isFinite(order) ? order : null
+        };
+        placeCardInOrder(name, order);
         renderGpuCanvases(name, (serverData?.gpus || []).length);
       }
 
@@ -371,8 +394,10 @@
         let st = store[name];
         const data = payload.metrics || payload;
         if (!st) {
-          createServerCard(name, data);
+          createServerCard(name, data, payload.order);
           st = store[name];
+        } else if (typeof payload.order === 'number' && payload.order !== st.order) {
+          placeCardInOrder(name, payload.order);
         }
       
         const card = st.card;
@@ -503,7 +528,9 @@
           const s = data[k];
           const existing = store[k];
           if (!existing) {
-            createServerCard(k, s);
+            createServerCard(k, s, s.order);
+          } else if (typeof s.order === 'number' && s.order !== existing.order) {
+            placeCardInOrder(k, s.order);
           }
 
           const gpuHist = (s.history && s.history.gpus) ? s.history.gpus : [];
