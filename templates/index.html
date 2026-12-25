@@ -245,19 +245,17 @@
           const holder = document.createElement('div');
           holder.className = 'gpu-card';
           holder.innerHTML = `
-            <div class="gpu-card">
-              <div><b>GPU ${i}</b> <span class="gpu-name-${i}"></span></div>
-              <div class="kv" style="font-size:13px;">
-                <b>Util:</b> <span class="gpu-util-${i}">-</span>
-              </div>
-              <div class="kv" style="font-size:13px;">
-                <b>Power:</b> <span class="gpu-power-${i}">-</span>
-              </div>
-              <div class="chart-box">
-                <canvas class="gpu-chart"></canvas>
-              </div>
-              <div class="proc-list proc-list-${i}"></div>
+            <div><b>GPU ${i}</b> <span class="gpu-name-${i}"></span></div>
+            <div class="kv" style="font-size:13px;">
+              <b>Util:</b> <span class="gpu-util-${i}">-</span>
             </div>
+            <div class="kv" style="font-size:13px;">
+              <b>Power:</b> <span class="gpu-power-${i}">-</span>
+            </div>
+            <div class="chart-box">
+              <canvas class="gpu-chart"></canvas>
+            </div>
+            <div class="proc-list proc-list-${i}"></div>
           `;
           wrap.appendChild(holder);
         
