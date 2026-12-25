@@ -3,6 +3,7 @@ import eventlet
 eventlet.monkey_patch()
 
 import json
+import re
 import shlex
 import threading
 import time
@@ -29,7 +30,8 @@ SEC_DF = "__SM_DF__"
 SEC_GPU = "__SM_GPU__"
 SEC_PROCS = "__SM_PROCS__"
 SEC_PS = "__SM_PS__"
-_SECTION_MARKERS = {SEC_STAT, SEC_FREE, SEC_DF, SEC_GPU, SEC_PROCS, SEC_PS}
+SEC_CGROUP = "__SM_CGROUP__"
+_SECTION_MARKERS = {SEC_STAT, SEC_FREE, SEC_DF, SEC_GPU, SEC_PROCS, SEC_PS, SEC_CGROUP}
 
 _POLL_SCRIPT = (
     f"echo {SEC_STAT}; head -n1 /proc/stat; "
@@ -43,6 +45,10 @@ _POLL_SCRIPT = (
     'printf "%s\\n" "$PROCS"; '
     'if [ -n "$PROCS" ]; then '
     f"echo {SEC_PS}; ps -eo pid=,user:64=,etime=; "
+    f"echo {SEC_CGROUP}; "
+    "printf \"%s\\n\" \"$PROCS\" | awk -F, '{gsub(/^[ \\t]+|[ \\t]+$/, \"\", $2); if ($2 ~ /^[0-9]+$/) print $2}' | sort -u | while read -r PID; do "
+    'if [ -r "/proc/$PID/cgroup" ]; then printf "%s %s\\n" "$PID" "$(tr \'\\n\' \' \' < "/proc/$PID/cgroup" 2>/dev/null || true)"; fi; '
+    "done; "
     "fi; "
     "fi"
 )
@@ -383,6 +389,31 @@ def parse_nvidia_procs(out):
             })
     return rows
 
+_DOCKER_CGROUP_RE = re.compile(r"(?:/docker/|docker-)([0-9a-f]{12,64})(?:\.scope|/|$|\s)")
+
+
+def parse_cgroup_containers(out: str) -> dict:
+    """
+    解析 __SM_CGROUP__ 區段，回傳 {pid(int): short_container_id(12碼)}。
+    支援 cgroup v1 (/docker/<id>) 與 cgroup v2 (docker-<id>.scope)。
+    """
+    pid2cid = {}
+    if not out:
+        return pid2cid
+    for line in out.splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) < 2:
+            continue
+        try:
+            pid_val = int(parts[0])
+        except ValueError:
+            continue
+        m = _DOCKER_CGROUP_RE.search(parts[1])
+        if m:
+            pid2cid[pid_val] = m.group(1)[:12]
+    return pid2cid
+
+
 def human_bytes(n):
     # 除以 1024 使用 IEC 二進位單位（KiB/MiB/GiB/TiB）
     if n is None:
@@ -537,6 +568,8 @@ def poll_server_loop(server_info):
                         etime_val = toks[2] if len(toks) >= 3 else ""
                         pid2info[pid_val] = (user_val, etime_val)
 
+                    pid2cid = parse_cgroup_containers(sections.get(SEC_CGROUP, ""))
+
                     uuid2idx = {g.get("uuid"): i for i, g in enumerate(gpus)}
                     for r in procs:
                         idx = uuid2idx.get(r["gpu_uuid"])
@@ -547,6 +580,7 @@ def poll_server_loop(server_info):
                         r["user"] = user
                         r["fullname"] = fullname
                         r["etime"] = etime
+                        r["container_id"] = pid2cid.get(r["pid"])
                         gpus[idx]["procs"].append(r)
 
                 # 依顯存由大到小排序，並計算未列於 compute process 的差額顯存（如 Xorg/GUI 或驅動開銷）

@@ -240,6 +240,17 @@
       }
       .proc-list { margin-top: 2px; }
       .proc-list code { background:#f5f5f5; padding:0 4px; border-radius:3px; }
+      .docker-badge {
+        display: inline-block;
+        margin-left: 4px;
+        padding: 0 4px;
+        border-radius: 3px;
+        font-size: 11px;
+        font-weight: 600;
+        color: #0369a1;
+        background: #e0f2fe;
+        border: 1px solid #bae6fd;
+      }
       .status-online       { color: #16a34a; font-weight: 700; } /* 綠色粗體 */
       .status-reconnecting { color: #d97706; font-weight: 700; } /* 橘黃色粗體 */
       .status-offline      { color: #dc2626; font-weight: 700; } /* 紅色粗體 */
@@ -861,22 +872,29 @@
               if (procs.length) {
                 // 顯示前 5 個（使用 DOM 建立避免 XSS）
                 procs.slice(0, 5).forEach(p => {
-                  const namePart = p.fullname ? `${p.user} (${p.fullname})` : p.user;
+                  const pInfo = getProcDisplayInfo(p);
                   const procName = p.proc ? p.proc.split('/').pop() : '';
                   const elapsedTxt = formatEtime(p.etime);
 
                   const row = document.createElement('div');
                   row.style.cssText = 'font-size:12px;line-height:1.3;';
-                  if (p.proc || p.etime) {
-                    const tipParts = [];
-                    if (p.proc) tipParts.push(p.proc);
-                    if (p.etime) tipParts.push(`etime: ${p.etime}`);
-                    row.title = tipParts.join(' | ');
-                  }
+                  const tipParts = [];
+                  if (pInfo.cid) tipParts.push(`Docker container: ${pInfo.cid}`);
+                  if (p.proc) tipParts.push(p.proc);
+                  if (p.etime) tipParts.push(`etime: ${p.etime}`);
+                  if (tipParts.length) row.title = tipParts.join(' | ');
 
                   const code = document.createElement('code');
-                  code.textContent = namePart;
+                  code.textContent = pInfo.displayName;
                   row.appendChild(code);
+
+                  if (pInfo.isDockerNonRoot) {
+                    const badge = document.createElement('span');
+                    badge.className = 'docker-badge';
+                    badge.title = `Docker container: ${pInfo.cid}`;
+                    badge.textContent = 'docker';
+                    row.appendChild(badge);
+                  }
 
                   let suffix = ` • pid ${p.pid} • ${procName} • ${p.mem_used} MB`;
                   if (elapsedTxt) suffix += ` • 已跑 ${elapsedTxt}`;
@@ -924,6 +942,36 @@
       function formatGiB(mb) {
         if (mb == null || !Number.isFinite(Number(mb))) return '-';
         return `${(Number(mb) / 1024).toFixed(1)}G`;
+      }
+
+      function getProcDisplayInfo(p) {
+        const user = (p.user || '?').trim() || '?';
+        const fullname = (p.fullname || '').trim();
+        const cid = (typeof p.container_id === 'string' && p.container_id.trim()) ? p.container_id.trim() : '';
+
+        if (cid && user === 'root') {
+          return {
+            userKey: `docker:${cid}`,
+            searchValue: cid,
+            displayName: `docker (${cid})`,
+            shortDisplay: `docker (${cid})`,
+            isDockerNonRoot: false,
+            cid,
+            isKnown: true,
+            searchTerms: ['docker', cid, 'root']
+          };
+        }
+        const displayName = fullname ? `${user} (${fullname})` : user;
+        return {
+          userKey: user,
+          searchValue: user,
+          displayName,
+          shortDisplay: fullname || user,
+          isDockerNonRoot: Boolean(cid),
+          cid,
+          isKnown: user !== '?',
+          searchTerms: cid ? [user, fullname, 'docker', cid] : [user, fullname]
+        };
       }
 
       function formatEtime(etime) {
@@ -1021,25 +1069,26 @@
             const procs = Array.isArray(g.procs) ? g.procs : [];
             procCount += procs.length;
 
-            const gpuUsers = new Set();
+            const gpuUsers = new Map(); // userKey -> shortDisplay
             procs.forEach(p => {
-              const user = (p.user || '?').trim();
-              const fullname = (p.fullname || '').trim();
-              searchParts.push(user, fullname, p.proc || '');
-              const userKey = user || '?';
-              gpuUsers.add(userKey);
-              if (userKey !== '?') hostGpuUsers.add(userKey);
+              const pInfo = getProcDisplayInfo(p);
+              searchParts.push(...pInfo.searchTerms, p.proc || '');
+              if (pInfo.isKnown) {
+                gpuUsers.set(pInfo.userKey, pInfo.shortDisplay);
+                hostGpuUsers.add(pInfo.userKey);
+              }
 
-              if (!activeUserMap.has(userKey)) {
-                activeUserMap.set(userKey, {
-                  key: userKey,
-                  display: fullname ? `${userKey} (${fullname})` : userKey,
-                  shortDisplay: fullname || userKey,
+              if (!activeUserMap.has(pInfo.userKey)) {
+                activeUserMap.set(pInfo.userKey, {
+                  key: pInfo.userKey,
+                  searchValue: pInfo.searchValue,
+                  display: pInfo.displayName,
+                  shortDisplay: pInfo.shortDisplay,
                   gpuKeys: new Set(),
                   memMb: 0
                 });
               }
-              const uRec = activeUserMap.get(userKey);
+              const uRec = activeUserMap.get(pInfo.userKey);
               uRec.gpuKeys.add(`${name}#${idx}`);
               uRec.memMb += Number(p.mem_used) || 0;
             });
@@ -1051,7 +1100,7 @@
             }
 
             // 同卡多人搶顯存（OOM 風險）
-            const knownGpuUsers = Array.from(gpuUsers).filter(u => u !== '?');
+            const knownGpuUsers = Array.from(gpuUsers.values());
             if (knownGpuUsers.length >= 2 && (vramPct >= GPU_CONTENTION_VRAM_PCT || freeMb < GPU_CONTENTION_FREE_MB)) {
               const isCrit = vramPct >= 92 || freeMb < 1024;
               alerts.push({
@@ -1249,6 +1298,7 @@
             if (!globalUsers.has(u.key)) {
               globalUsers.set(u.key, {
                 key: u.key,
+                searchValue: u.searchValue || u.key,
                 display: u.display,
                 shortDisplay: u.shortDisplay,
                 gpuKeys: new Set(),
@@ -1379,18 +1429,19 @@
         const usersList = document.getElementById('ov-users-list');
         usersRow.hidden = activeUserList.length === 0;
         renderChipList(usersList, activeUserList.map(u => {
-          const isSelected = searchQuery.trim().toLowerCase() === u.key.toLowerCase();
+          const filterVal = u.searchValue || u.key;
+          const isSelected = searchQuery.trim().toLowerCase() === filterVal.toLowerCase();
           return {
             text: `${u.shortDisplay} (${u.gpuKeys.size}卡 • ${formatGiB(u.memMb)})`,
             className: isSelected ? 'chip-user active' : 'chip-user',
             title: isSelected ? '點擊取消使用者篩選' : `點擊篩選 ${u.display} 正在使用的主機`,
             onClick: () => {
               const input = document.getElementById('search-input');
-              if (searchQuery.trim().toLowerCase() === u.key.toLowerCase()) {
+              if (searchQuery.trim().toLowerCase() === filterVal.toLowerCase()) {
                 searchQuery = '';
               } else {
                 activeFilter = 'all';
-                searchQuery = u.key;
+                searchQuery = filterVal;
               }
               if (input) input.value = searchQuery;
               updateSearchClearBtn();
