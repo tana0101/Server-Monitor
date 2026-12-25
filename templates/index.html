@@ -243,6 +243,8 @@
       .status-online       { color: #16a34a; font-weight: 700; } /* 綠色粗體 */
       .status-reconnecting { color: #d97706; font-weight: 700; } /* 橘黃色粗體 */
       .status-offline      { color: #dc2626; font-weight: 700; } /* 紅色粗體 */
+      .temp-warn           { color: #b45309; font-weight: 700; }
+      .temp-crit           { color: #b91c1c; font-weight: 700; }
     </style>
   </head>
   <body>
@@ -340,6 +342,8 @@
       const IDLE_OCCUPY_VRAM_PCT = 30; // 疑似閒置佔卡：有 compute 程序、VRAM >= 30%、Util <= 2% 持續 >= 5 分鐘
       const IDLE_OCCUPY_UTIL_PCT = 2;
       const IDLE_OCCUPY_MS = 5 * 60 * 1000;
+      const GPU_TEMP_WARN_C = 80;
+      const GPU_TEMP_CRIT_C = 85;
       const VRAM_FILTER_16G_MB = 16000;
       const VRAM_FILTER_24G_MB = 24000;
 
@@ -557,6 +561,9 @@
             </div>
             <div class="kv" style="font-size:13px;">
               <b>Power:</b> <span class="gpu-power-${i}">-</span>
+            </div>
+            <div class="kv" style="font-size:13px;">
+              <b>Temp:</b> <span class="gpu-temp-${i}">-</span>
             </div>
             <div class="chart-box">
               <canvas class="gpu-chart"></canvas>
@@ -784,8 +791,9 @@
           card.querySelector('.gpus').textContent =
             data.gpus.map((g, i) => {
               const utilTxt = (g.util != null ? `${Math.round(g.util)}%` : '-');
+              const tempTxt = (g.temp_c != null ? `${Math.round(g.temp_c)}°C` : '-');
               const pwrTxt = (g.power_draw != null ? `${Math.round(g.power_draw)}W` : '-');
-              return `#${i} ${g.name} util:${utilTxt} power:${pwrTxt} mem:${g.mem_used}/${g.mem_total}MB`;
+              return `#${i} ${g.name} util:${utilTxt} temp:${tempTxt} power:${pwrTxt} mem:${g.mem_used}/${g.mem_total}MB`;
             }).join(' | ');
         } else {
           card.querySelector('.gpus').textContent = 'none';
@@ -823,6 +831,22 @@
               }
             }
 
+            // 溫度 (°C)
+            const tempEl = gpuGrid.querySelector(`.gpu-temp-${i}`);
+            if (tempEl) {
+              tempEl.classList.remove('temp-warn', 'temp-crit');
+              if (typeof g.temp_c === 'number' && Number.isFinite(g.temp_c)) {
+                tempEl.textContent = `${Math.round(g.temp_c)}°C`;
+                if (g.temp_c >= GPU_TEMP_CRIT_C) {
+                  tempEl.classList.add('temp-crit');
+                } else if (g.temp_c >= GPU_TEMP_WARN_C) {
+                  tempEl.classList.add('temp-warn');
+                }
+              } else {
+                tempEl.textContent = '-';
+              }
+            }
+
             // 渲染該 GPU 的 process 使用者清單（只列 compute process，顯存差額明顯時另行提示）
             const list = gpuGrid.querySelector(`.proc-list-${i}`);
             if (list) {
@@ -833,18 +857,44 @@
                     ? Math.max(0, g.mem_used - procs.reduce((sum, p) => sum + (Number(p.mem_used) || 0), 0))
                     : 0);
 
+              list.innerHTML = '';
               if (procs.length) {
-                // 顯示前 5 個（可自行調）
-                const rows = procs.slice(0, 5).map(p => {
+                // 顯示前 5 個（使用 DOM 建立避免 XSS）
+                procs.slice(0, 5).forEach(p => {
                   const namePart = p.fullname ? `${p.user} (${p.fullname})` : p.user;
                   const procName = p.proc ? p.proc.split('/').pop() : '';
-                  return `<div style="font-size:12px;line-height:1.3;">
-                            <code>${namePart}</code> • pid ${p.pid} • ${procName} • ${p.mem_used} MB
-                          </div>`;
-                }).join("");
-                list.innerHTML = rows;
+                  const elapsedTxt = formatEtime(p.etime);
+
+                  const row = document.createElement('div');
+                  row.style.cssText = 'font-size:12px;line-height:1.3;';
+                  if (p.proc || p.etime) {
+                    const tipParts = [];
+                    if (p.proc) tipParts.push(p.proc);
+                    if (p.etime) tipParts.push(`etime: ${p.etime}`);
+                    row.title = tipParts.join(' | ');
+                  }
+
+                  const code = document.createElement('code');
+                  code.textContent = namePart;
+                  row.appendChild(code);
+
+                  let suffix = ` • pid ${p.pid} • ${procName} • ${p.mem_used} MB`;
+                  if (elapsedTxt) suffix += ` • 已跑 ${elapsedTxt}`;
+                  row.appendChild(document.createTextNode(suffix));
+                  list.appendChild(row);
+                });
+
+                if (procs.length > 5) {
+                  const more = document.createElement('div');
+                  more.style.cssText = 'font-size:12px;color:#888;line-height:1.3;';
+                  more.textContent = `...另有 ${procs.length - 5} 個運算程序`;
+                  list.appendChild(more);
+                }
               } else {
-                list.innerHTML = `<div style="font-size:12px;color:#888;">${otherMem >= OTHER_GPU_MEM_THRESHOLD_MB ? '(no compute processes)' : '(no processes)'}</div>`;
+                const empty = document.createElement('div');
+                empty.style.cssText = 'font-size:12px;color:#888;';
+                empty.textContent = otherMem >= OTHER_GPU_MEM_THRESHOLD_MB ? '(no compute processes)' : '(no processes)';
+                list.appendChild(empty);
               }
 
               if (otherMem >= OTHER_GPU_MEM_THRESHOLD_MB) {
@@ -874,6 +924,32 @@
       function formatGiB(mb) {
         if (mb == null || !Number.isFinite(Number(mb))) return '-';
         return `${(Number(mb) / 1024).toFixed(1)}G`;
+      }
+
+      function formatEtime(etime) {
+        if (!etime || typeof etime !== 'string') return '';
+        const s = etime.trim();
+        if (!s) return '';
+        let days = 0;
+        let rest = s;
+        const dashIdx = s.indexOf('-');
+        if (dashIdx !== -1) {
+          days = parseInt(s.slice(0, dashIdx), 10);
+          rest = s.slice(dashIdx + 1);
+          if (!Number.isFinite(days)) return s;
+        }
+        const parts = rest.split(':').map(x => parseInt(x, 10));
+        if (parts.some(n => !Number.isFinite(n))) return s;
+        if (days > 0 && parts.length === 3) {
+          return `${days}d ${String(parts[0]).padStart(2, '0')}h`;
+        }
+        if (parts.length === 3) {
+          return `${parts[0]}h ${String(parts[1]).padStart(2, '0')}m`;
+        }
+        if (parts.length === 2) {
+          return parts[0] > 0 ? `${parts[0]}m ${String(parts[1]).padStart(2, '0')}s` : `${parts[1]}s`;
+        }
+        return s;
       }
 
       function isServerOnlineNow(st, now) {
@@ -996,6 +1072,18 @@
                 label: `${name} GPU${idx} 疑似閒置佔卡 (${mins}m)`,
                 title: `${name} GPU${idx} 有運算程序占用 ${Math.round(vramPct)}% 顯存，但 GPU 使用率 ≤ ${IDLE_OCCUPY_UTIL_PCT}% 已持續 ${mins} 分鐘`
               });
+            }
+
+            // GPU 過熱告警（>= 80°C 注意，>= 85°C 嚴重）
+            if (typeof g.temp_c === 'number' && Number.isFinite(g.temp_c)) {
+              if (g.temp_c >= GPU_TEMP_CRIT_C || g.temp_c >= GPU_TEMP_WARN_C) {
+                alerts.push({
+                  severity: g.temp_c >= GPU_TEMP_CRIT_C ? 'crit' : 'warn',
+                  server: name,
+                  label: `${name} GPU${idx} 過熱 ${Math.round(g.temp_c)}°C`,
+                  title: `${name} GPU${idx} (${shortName}) 溫度達 ${Math.round(g.temp_c)}°C`
+                });
+              }
             }
           });
 

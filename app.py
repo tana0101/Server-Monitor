@@ -37,12 +37,12 @@ _POLL_SCRIPT = (
     f"echo {SEC_DF}; df -P -B1 -x tmpfs -x devtmpfs -x squashfs -x efivarfs -x overlay; "
     f"echo {SEC_GPU}; "
     "if command -v nvidia-smi >/dev/null 2>&1; then "
-    "nvidia-smi --query-gpu=uuid,name,utilization.gpu,memory.total,memory.used,power.draw,power.limit --format=csv,noheader,nounits; "
+    "nvidia-smi --query-gpu=uuid,name,utilization.gpu,memory.total,memory.used,power.draw,power.limit,temperature.gpu --format=csv,noheader,nounits; "
     f"echo {SEC_PROCS}; "
     "PROCS=$(nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_memory --format=csv,noheader,nounits 2>/dev/null || true); "
     'printf "%s\\n" "$PROCS"; '
     'if [ -n "$PROCS" ]; then '
-    f"echo {SEC_PS}; ps -eo pid=,user:64=; "
+    f"echo {SEC_PS}; ps -eo pid=,user:64=,etime=; "
     "fi; "
     "fi"
 )
@@ -313,7 +313,7 @@ def parse_df_bytes(out):
 
 
 def parse_nvidia_smi(out):
-    # CSV 欄位：uuid,name,utilization.gpu,memory.total,memory.used,power.draw,power.limit (no units)
+    # CSV 欄位：uuid,name,utilization.gpu,memory.total,memory.used,power.draw,power.limit,temperature.gpu (no units)
     gpus = []
     if not out:
         return gpus
@@ -331,7 +331,7 @@ def parse_nvidia_smi(out):
         parts = [p.strip() for p in l.split(",")]
         if len(parts) < 5:
             continue
-        # 兼容舊版：可能只有前 5 欄
+        # 兼容舊版：可能只有前 5 或 7 欄
         uuid = parts[0]
         name = parts[1]
         util = to_float_safe(parts[2])
@@ -339,6 +339,7 @@ def parse_nvidia_smi(out):
         memu = to_float_safe(parts[4])
         pdraw = to_float_safe(parts[5]) if len(parts) > 5 else None
         plimit = to_float_safe(parts[6]) if len(parts) > 6 else None
+        temp_c = to_float_safe(parts[7]) if len(parts) > 7 else None
 
         # 過濾混入 stdout 的警告或非 GPU 資料行
         if not uuid.startswith(("GPU-", "MIG-")) and memt is None:
@@ -351,7 +352,8 @@ def parse_nvidia_smi(out):
             "mem_total": memt,      # MB
             "mem_used": memu,       # MB
             "power_draw": pdraw,    # W
-            "power_limit": plimit   # W
+            "power_limit": plimit,  # W
+            "temp_c": temp_c        # °C
         })
     return gpus
 
@@ -522,23 +524,29 @@ def poll_server_loop(server_info):
                 procs = parse_nvidia_procs(sections.get(SEC_PROCS, ""))
                 if procs:
                     out_ps = sections.get(SEC_PS, "")
-                    pid2user = {}
+                    pid2info = {}
                     for line in out_ps.splitlines():
+                        toks = line.strip().split()
+                        if len(toks) < 2:
+                            continue
                         try:
-                            pid_str, user = line.strip().split(None, 1)
-                            pid2user[int(pid_str)] = user.strip()
+                            pid_val = int(toks[0])
                         except Exception:
                             continue
+                        user_val = toks[1]
+                        etime_val = toks[2] if len(toks) >= 3 else ""
+                        pid2info[pid_val] = (user_val, etime_val)
 
                     uuid2idx = {g.get("uuid"): i for i, g in enumerate(gpus)}
                     for r in procs:
                         idx = uuid2idx.get(r["gpu_uuid"])
                         if idx is None:
                             continue
-                        user = pid2user.get(r["pid"], "?")
+                        user, etime = pid2info.get(r["pid"], ("?", ""))
                         fullname = get_fullname_for_user(client, name, user) if user not in ("?", "") else ""
                         r["user"] = user
                         r["fullname"] = fullname
+                        r["etime"] = etime
                         gpus[idx]["procs"].append(r)
 
                 # 依顯存由大到小排序，並計算未列於 compute process 的差額顯存（如 Xorg/GUI 或驅動開銷）
