@@ -10,13 +10,13 @@ from collections import deque
 from datetime import datetime
 
 import paramiko
-from flask import Flask, render_template, jsonify
+from flask import Flask, render_template, jsonify, request
 from flask_socketio import SocketIO
 
 # --- CONFIG ---
 SERVERS_FILE = "servers.json"
 POLL_INTERVAL = 5  # seconds
-HISTORY_LEN = 200  # keep last N datapoints per server
+HISTORY_LEN = 120  # keep last N datapoints per server (matches frontend)
 
 # --- Global store ---
 # metrics_store[server_name] = {
@@ -473,13 +473,11 @@ def index():
 
 @app.route("/api/servers")
 def api_servers():
+    include_history = request.args.get("history", "1").lower() not in ("0", "false", "no")
     snapshot = {}
     for k, v in metrics_store.items():
         is_online = v.get("online", False)
-        history = v.get("history", {})
-        gpu_hist = history.get("gpus", [])
-        
-        snapshot[k] = {
+        entry = {
             "online": is_online,
             "last_error": v.get("last_error"),
             "last_update": v.get("last_update"),
@@ -495,10 +493,14 @@ def api_servers():
             "disk_used_h": v.get("disk_used_h"),
             "disk_avail_h": v.get("disk_avail_h"),
             "gpus": v.get("gpus"),
-            "history": {
+        }
+        if include_history:
+            history = v.get("history", {})
+            gpu_hist = history.get("gpus", [])
+            entry["history"] = {
                 "gpus": [list(d) for d in gpu_hist]
             }
-        }
+        snapshot[k] = entry
     return jsonify(snapshot)
 
 

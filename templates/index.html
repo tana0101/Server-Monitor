@@ -87,6 +87,9 @@
       const socket = io({ transports: ["websocket", "polling"] });
       const store = {}; // {server: {card, gpuCharts: [Chart,...]}}
       const OFFLINE_SECS = 20; // 超過這個秒數沒有更新就視為離線，可依你的後端 POLL_INTERVAL 調整
+      const HISTORY_LEN = 120; // 與後端 app.py 的 HISTORY_LEN 保持一致
+      const FALLBACK_POLL_MS = 5000;
+      const SOCKET_STALE_MS = 15000; // 超過 15s 沒收到 WebSocket 更新（或已斷線）才啟用 fallback polling
 
       function createServerCard(name, serverData) {
         const card = document.createElement('div');
@@ -318,7 +321,7 @@
             // 新時間標籤 → 直接 push
             labels.push(timeLabel);
             data.push(mb);
-            if (labels.length > 120) {
+            if (labels.length > HISTORY_LEN) {
               labels.shift();
               data.shift();
             }
@@ -326,6 +329,40 @@
         
           chart.update('none'); // 不要動畫，加快更新
         });
+      }
+
+      function setGpuHistory(name, gpuHist) {
+        const st = store[name];
+        if (!st || !Array.isArray(gpuHist) || !gpuHist.length) return false;
+
+        if (st.gpuCharts.length !== gpuHist.length) {
+          renderGpuCanvases(name, gpuHist.length);
+        }
+
+        let seeded = false;
+        gpuHist.forEach((arr, idx) => {
+          const chart = st.gpuCharts[idx];
+          if (!chart || !Array.isArray(arr) || !arr.length) return;
+
+          const recent = arr.slice(-HISTORY_LEN);
+          const labels = [];
+          const data = [];
+          recent.forEach(pt => {
+            const label = makeTimeLabel(pt?.ts ?? new Date().toISOString());
+            const val = pt?.mem_used ?? 0;
+            if (labels.length && labels[labels.length - 1] === label) {
+              data[data.length - 1] = val;
+            } else {
+              labels.push(label);
+              data.push(val);
+            }
+          });
+
+          chart.data.labels = labels;
+          chart.data.datasets[0].data = data;
+          seeded = true;
+        });
+        return seeded;
       }
 
       
@@ -457,36 +494,80 @@
       fetch('/api/servers').then(r => r.json()).then(data => {
         Object.keys(data).forEach(k => {
           const s = data[k];
-          createServerCard(k, s);
-          updateCard(k, s);
-          // 歷史：per-GPU util
+          const existing = store[k];
+          if (!existing) {
+            createServerCard(k, s);
+          }
+
           const gpuHist = (s.history && s.history.gpus) ? s.history.gpus : [];
-          // 將歷史逐點灌入（時間順序）
-          const len = gpuHist.length ? gpuHist[0].length : 0;
-          for (let t = 0; t < len; t++) {
-            const mems = gpuHist.map(arr => (arr[t]?.mem_used ?? 0));
-            const ts = gpuHist[0][t]?.ts ?? new Date().toISOString();
-            appendGpuPoints(k, ts, mems);
+          const snapshotMs = s.last_update ? new Date(s.last_update).getTime() : 0;
+          const hasNewerLive = Boolean(existing && existing.lastUpdateMs && snapshotMs < existing.lastUpdateMs);
+
+          if (!hasNewerLive) {
+            // 先批次灌入歷史（不逐點重繪），再呼叫 updateCard 套用最新點並重繪一次
+            const seeded = setGpuHistory(k, gpuHist);
+            updateCard(k, s);
+            if (seeded && (s.error || !s.gpus || !s.gpus.length)) {
+              store[k].gpuCharts.forEach(chart => {
+                if (chart) chart.update('none');
+              });
+            }
+          } else {
+            // WebSocket 已先收到較新資料：保留即時點接在舊歷史之後，避免時間軸倒退或覆蓋新狀態
+            const liveTail = existing.gpuCharts.map(ch => ({
+              labels: [...ch.data.labels],
+              data: [...ch.data.datasets[0].data],
+            }));
+            if (setGpuHistory(k, gpuHist)) {
+              liveTail.forEach((tail, idx) => {
+                const chart = store[k].gpuCharts[idx];
+                if (!chart) return;
+                const labels = chart.data.labels;
+                const vals = chart.data.datasets[0].data;
+                tail.labels.forEach((lbl, j) => {
+                  if (labels.length && labels[labels.length - 1] === lbl) {
+                    vals[vals.length - 1] = tail.data[j];
+                  } else {
+                    labels.push(lbl);
+                    vals.push(tail.data[j]);
+                  }
+                });
+                while (labels.length > HISTORY_LEN) {
+                  labels.shift();
+                  vals.shift();
+                }
+                chart.update('none');
+              });
+            }
           }
         });
       });
 
       let lastSocketTs = Date.now();
+      let fallbackInFlight = false;
       socket.on('server_update', msg => {
         if (!msg || !msg.name) return;
         lastSocketTs = Date.now();
         updateCard(msg.name, msg);
       });
 
-      // Fallback polling，每 5s 拉一次整體快照並更新
+      // Fallback polling：僅在 WebSocket 斷線或過久未收到更新時啟動，且不拉 history
       setInterval(() => {
-        fetch('/api/servers')
+        if (socket.connected && (Date.now() - lastSocketTs) < SOCKET_STALE_MS) {
+          return;
+        }
+        if (fallbackInFlight) return;
+        fallbackInFlight = true;
+        fetch('/api/servers?history=0')
           .then(r => r.json())
           .then(all => {
             Object.entries(all).forEach(([name, data]) => updateCard(name, data));
           })
-          .catch(() => {});
-      }, 5000);
+          .catch(() => {})
+          .finally(() => {
+            fallbackInFlight = false;
+          });
+      }, FALLBACK_POLL_MS);
 
       // 每 2 秒檢查一次每台 server 是否過久未更新 → 標成離線
       setInterval(() => {
