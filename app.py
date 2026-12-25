@@ -129,12 +129,36 @@ def parse_free(out):
     return None, None
 
 
+IGNORED_FS_EXACT = {"tmpfs", "devtmpfs", "squashfs", "efivarfs", "overlay"}
+IGNORED_MOUNT_EXACT = {"/boot", "/boot/efi"}
+IGNORED_MOUNT_PREFIXES = ("/boot/", "/snap/", "/sys/", "/proc/", "/dev/", "/run/")
+
+
+def _is_ignored_disk(filesystem: str, mount: str) -> bool:
+    fs_lower = filesystem.lower()
+    if fs_lower in IGNORED_FS_EXACT or fs_lower.startswith("/dev/loop"):
+        return True
+    if mount in IGNORED_MOUNT_EXACT or mount.startswith(IGNORED_MOUNT_PREFIXES):
+        return True
+    return False
+
+
+def _disk_sort_key(disk):
+    mount = disk["mount"]
+    if mount == "/":
+        return (0, mount)
+    if mount == "/home":
+        return (1, mount)
+    return (2, mount)
+
+
 def parse_df_bytes(out):
     """
-    Parse `df -P -B1 -x tmpfs -x devtmpfs -x squashfs` (bytes).
+    Parse `df -P -B1 -x tmpfs -x devtmpfs -x squashfs -x efivarfs -x overlay` (bytes).
     Returns (disks, total_bytes, used_bytes).
     """
     disks = []
+    seen_mounts = set()
     lines = out.strip().splitlines()
     if not lines:
         return disks, 0, 0
@@ -151,8 +175,7 @@ def parse_df_bytes(out):
         percent = toks[4]
         mount = " ".join(toks[5:])  # mount point 可能包含空白
 
-        # 可選：再防呆排除 loop device（通常已被 -x squashfs 擋掉）
-        if filesystem.startswith("/dev/loop"):
+        if _is_ignored_disk(filesystem, mount) or mount in seen_mounts:
             continue
 
         try:
@@ -163,15 +186,37 @@ def parse_df_bytes(out):
             # 有些奇怪行無法轉數字，略過
             continue
 
+        if size_i <= 0:
+            continue
+
+        # 優先採用 df 原生百分比（反映 ext4 reserved 空間後的實際可用率）
+        raw_pct = percent.rstrip("%").strip()
+        use_pct = None
+        try:
+            use_pct = float(raw_pct)
+        except ValueError:
+            usable_total = used_i + avail_i
+            if usable_total > 0:
+                use_pct = round(used_i / usable_total * 100.0, 1)
+            else:
+                use_pct = 0.0
+        pct_str = percent if percent.endswith("%") else f"{use_pct:.0f}%"
+
+        seen_mounts.add(mount)
         disks.append({
             "filesystem": filesystem,
             "size_bytes": size_i,
             "used_bytes": used_i,
             "avail_bytes": avail_i,
-            "percent": percent,
+            "size_h": human_bytes(size_i),
+            "used_h": human_bytes(used_i),
+            "avail_h": human_bytes(avail_i),
+            "percent": pct_str,
+            "use_pct": use_pct,
             "mount": mount
         })
 
+    disks.sort(key=_disk_sort_key)
     total = sum(d["size_bytes"] for d in disks)
     used = sum(d["used_bytes"] for d in disks)
     return disks, total, used
@@ -241,14 +286,15 @@ def parse_nvidia_procs(out):
     return rows
 
 def human_bytes(n):
-    # for quick display (front端也會顯示細項, 這裡提供總覽)
+    # 除以 1024 使用 IEC 二進位單位（KiB/MiB/GiB/TiB）
     if n is None:
         return "-"
-    for unit in ['B','KB','MB','GB','TB','PB']:
-        if n < 1024.0:
-            return f"{n:.1f}{unit}"
-        n /= 1024.0
-    return f"{n:.1f}EB"
+    val = float(n)
+    for unit in ["B", "KiB", "MiB", "GiB", "TiB", "PiB"]:
+        if abs(val) < 1024.0:
+            return f"{int(val)} {unit}" if unit == "B" else f"{val:.1f} {unit}"
+        val /= 1024.0
+    return f"{val:.1f} EiB"
 
 
 # --- Poll loop ---
@@ -303,10 +349,15 @@ def poll_server_loop(server_info):
             out_free, _ = ssh_run_command(client, "free -m")
             mem_total, mem_used = parse_free(out_free)
 
-            # Disks (bytes, aggregated)
-            out_df, _ = ssh_run_command(client, "df -P -B1 -x tmpfs -x devtmpfs -x squashfs")
+            # Disks (bytes, filtered & sorted by mount)
+            out_df, _ = ssh_run_command(
+                client,
+                "df -P -B1 -x tmpfs -x devtmpfs -x squashfs -x efivarfs -x overlay"
+            )
             disks, disk_total_b, disk_used_b = parse_df_bytes(out_df)
-            disk_used_pct = round(disk_used_b / disk_total_b * 100, 2) if disk_total_b > 0 else None
+            disk_avail_b = sum(d["avail_bytes"] for d in disks)
+            disk_usable_b = disk_used_b + disk_avail_b
+            disk_used_pct = round(disk_used_b / disk_usable_b * 100, 1) if disk_usable_b > 0 else None
 
             # GPUs
             out_gpu, err_gpu = ssh_run_command(
@@ -361,9 +412,11 @@ def poll_server_loop(server_info):
                 "disks": disks,
                 "disk_total_bytes": disk_total_b,
                 "disk_used_bytes": disk_used_b,
+                "disk_avail_bytes": disk_avail_b,
                 "disk_used_pct": disk_used_pct,
                 "disk_total_h": human_bytes(disk_total_b),
                 "disk_used_h": human_bytes(disk_used_b),
+                "disk_avail_h": human_bytes(disk_avail_b),
                 "gpus": gpus
             }
 
@@ -436,9 +489,11 @@ def api_servers():
             "disks": v.get("disks"),
             "disk_total_bytes": v.get("disk_total_bytes"),
             "disk_used_bytes": v.get("disk_used_bytes"),
+            "disk_avail_bytes": v.get("disk_avail_bytes"),
             "disk_used_pct": v.get("disk_used_pct"),
             "disk_total_h": v.get("disk_total_h"),
             "disk_used_h": v.get("disk_used_h"),
+            "disk_avail_h": v.get("disk_avail_h"),
             "gpus": v.get("gpus"),
             "history": {
                 "gpus": [list(d) for d in gpu_hist]

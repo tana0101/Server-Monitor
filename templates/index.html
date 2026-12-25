@@ -10,6 +10,51 @@
       .server { border: 1px solid #ddd; padding: 12px; margin-bottom: 12px; border-radius: 6px; }
       .kv { margin: 4px 0; }
       .kv b { display:inline-block; width: 130px; }
+      .kv-disk { display: flex; align-items: flex-start; gap: 6px; }
+      .kv-disk > b { flex: 0 0 130px; }
+      .disk-list { flex: 1; display: flex; flex-direction: column; gap: 4px; max-width: 720px; }
+      .disk-row {
+        display: grid;
+        grid-template-columns: minmax(110px, 160px) minmax(120px, 220px) 44px auto;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        line-height: 1.3;
+      }
+      .disk-mount {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .disk-bar {
+        height: 10px;
+        background: #e5e7eb;
+        border-radius: 999px;
+        overflow: hidden;
+      }
+      .disk-bar-fill {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.2s ease;
+      }
+      .disk-pct { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+      .disk-detail { color: #4b5563; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .disk-ok   .disk-bar-fill { background: #16a34a; }
+      .disk-ok   .disk-pct { color: #15803d; }
+      .disk-warn .disk-bar-fill { background: #d97706; }
+      .disk-warn .disk-pct { color: #b45309; }
+      .disk-crit .disk-bar-fill { background: #dc2626; }
+      .disk-crit .disk-pct { color: #b91c1c; }
+      .disk-row.disk-crit .disk-mount { color: #b91c1c; }
+      .disk-total { font-size: 12px; color: #6b7280; margin-top: 2px; }
+      @media (max-width: 640px) {
+        .kv-disk { flex-direction: column; }
+        .kv-disk > b { flex: none; }
+        .disk-row { grid-template-columns: minmax(90px, 1fr) 1fr 42px; }
+        .disk-detail { grid-column: 1 / -1; padding-bottom: 2px; }
+      }
       .gpu-grid { display: grid; gap: 12px; }
       .gpu-card {
         border: 1px solid #eee;
@@ -55,7 +100,7 @@
           <div class="kv"><b>Last Time:</b> <span class="last-time">-</span></div>
           <div class="kv"><b>CPU usage:</b> <span class="cpu">-</span></div>
           <div class="kv"><b>Memory:</b> <span class="mem">-</span></div>
-          <div class="kv"><b>Disk total/used:</b> <span class="disk">-</span></div>
+          <div class="kv kv-disk"><b>Disk:</b> <div class="disk-list">-</div></div>
           <div class="kv"><b>GPUs:</b> <span class="gpus">-</span></div>
           <div class="gpu-grid"></div>
         `;
@@ -63,6 +108,101 @@
 
         store[name] = { card, gpuCharts: [] };
         renderGpuCanvases(name, (serverData?.gpus || []).length);
+      }
+
+      function formatBytesIEC(bytes) {
+        if (bytes == null || Number.isNaN(Number(bytes))) return '-';
+        let val = Number(bytes);
+        const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+        for (const unit of units) {
+          if (Math.abs(val) < 1024) {
+            return unit === 'B' ? `${Math.trunc(val)} ${unit}` : `${val.toFixed(1)} ${unit}`;
+          }
+          val /= 1024;
+        }
+        return `${val.toFixed(1)} EiB`;
+      }
+
+      function resolveDiskPct(disk) {
+        if (typeof disk.use_pct === 'number' && Number.isFinite(disk.use_pct)) {
+          return disk.use_pct;
+        }
+        if (typeof disk.percent === 'string') {
+          const parsed = parseFloat(disk.percent.replace('%', '').trim());
+          if (Number.isFinite(parsed)) return parsed;
+        }
+        const used = Number(disk.used_bytes);
+        const avail = Number(disk.avail_bytes);
+        if (Number.isFinite(used) && Number.isFinite(avail) && used + avail > 0) {
+          return (used / (used + avail)) * 100;
+        }
+        return null;
+      }
+
+      function renderDisks(card, data) {
+        const container = card.querySelector('.disk-list');
+        if (!container) return;
+        container.innerHTML = '';
+
+        const disks = Array.isArray(data.disks) ? data.disks : [];
+        if (!disks.length) {
+          container.textContent = '-';
+          return;
+        }
+
+        disks.forEach(d => {
+          const pct = resolveDiskPct(d);
+          const pctWidth = pct == null ? 0 : Math.max(0, Math.min(100, pct));
+          const pctText = pct == null
+            ? '-'
+            : (Math.abs(pct - Math.round(pct)) < 0.05 ? `${Math.round(pct)}%` : `${pct.toFixed(1)}%`);
+
+          let levelClass = 'disk-ok';
+          if (pct != null && pct >= 90) {
+            levelClass = 'disk-crit';
+          } else if (pct != null && pct >= 75) {
+            levelClass = 'disk-warn';
+          }
+
+          const usedH = d.used_h || formatBytesIEC(d.used_bytes);
+          const sizeH = d.size_h || formatBytesIEC(d.size_bytes);
+          const availH = d.avail_h || formatBytesIEC(d.avail_bytes);
+          const mount = d.mount || '-';
+
+          const row = document.createElement('div');
+          row.className = `disk-row ${levelClass}`;
+          row.title = `${d.filesystem || ''} → ${mount} (${usedH} / ${sizeH}，剩 ${availH})`;
+
+          const mountEl = document.createElement('span');
+          mountEl.className = 'disk-mount';
+          mountEl.textContent = mount;
+
+          const barEl = document.createElement('div');
+          barEl.className = 'disk-bar';
+          const fillEl = document.createElement('div');
+          fillEl.className = 'disk-bar-fill';
+          fillEl.style.width = `${pctWidth}%`;
+          barEl.appendChild(fillEl);
+
+          const pctEl = document.createElement('span');
+          pctEl.className = 'disk-pct';
+          pctEl.textContent = pctText;
+
+          const detailEl = document.createElement('span');
+          detailEl.className = 'disk-detail';
+          detailEl.textContent = `(${usedH} / ${sizeH}, 剩 ${availH})`;
+
+          row.append(mountEl, barEl, pctEl, detailEl);
+          container.appendChild(row);
+        });
+
+        if (disks.length > 1 && data.disk_total_h) {
+          const totalEl = document.createElement('div');
+          totalEl.className = 'disk-total';
+          const availPart = data.disk_avail_h ? `，合計剩 ${data.disk_avail_h}` : '';
+          totalEl.textContent = `總容量參考：${data.disk_total_h}${availPart}`;
+          container.appendChild(totalEl);
+        }
       }
 
       function renderStatus(card, isOnline) {
@@ -235,11 +375,8 @@
           card.querySelector('.mem').textContent = '-';
         }
 
-        // 硬碟總容量/使用（彙總）
-        const diskTxt = (data.disk_total_h && data.disk_used_h)
-          ? `${data.disk_used_h} / ${data.disk_total_h}` + (data.disk_used_pct != null ? ` (${data.disk_used_pct}%)` : '')
-          : '-';
-        card.querySelector('.disk').textContent = diskTxt;
+        // 硬碟各掛載點使用狀況
+        renderDisks(card, data);
 
         // GPU 列表摘要
         if (data.gpus && data.gpus.length) {
