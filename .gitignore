@@ -13,4 +13,5 @@ __pycache__/
 # 記錄檔與除錯輸出
 *.log
 error.txt
-log.txt
+log.txt.agents/
+.agents/

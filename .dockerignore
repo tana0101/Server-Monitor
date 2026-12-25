@@ -34,3 +34,6 @@ venv/
 *.log
 error.txt
 log.txt
+
+# skill
+.agents

@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="zh-Hant">
   <head>
     <meta charset="utf-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
@@ -7,350 +7,1143 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
     <style>
-      body { font-family: Arial, Helvetica, sans-serif; margin: 16px; color: #111827; background: #fafafa; }
+      :root {
+        --font-sans: 'Inter', 'Noto Sans TC', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+        --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+        /* Clean light / white / neutral gray base */
+        --bg-canvas: #f5f6f8;
+        --bg-surface: #ffffff;
+        --bg-subtle: #f9fafb;
+        --bg-hover: #f3f4f6;
+
+        --border-subtle: #e5e7eb;
+        --border-strong: #d1d5db;
+
+        --text-primary: #111827;
+        --text-secondary: #374151;
+        --text-muted: #525866;
+
+        /* Restrained semantic colors — clear contrast against white/gray */
+        --ok-fg: #15803d;
+        --ok-solid: #16a34a;
+        --ok-bg: #f0fdf4;
+        --ok-border: #bbf7d0;
+
+        --warn-fg: #b45309;
+        --warn-solid: #d97706;
+        --warn-bg: #fffbeb;
+        --warn-border: #fde68a;
+
+        --crit-fg: #b91c1c;
+        --crit-solid: #dc2626;
+        --crit-bg: #fef2f2;
+        --crit-border: #fecaca;
+
+        --accent-fg: #1d4ed8;
+        --accent-solid: #2563eb;
+        --accent-bg: #eff6ff;
+        --accent-border: #bfdbfe;
+
+        --docker-fg: #0369a1;
+        --docker-bg: #e0f2fe;
+        --docker-border: #bae6fd;
+
+        --bar-track: #e5e7eb;
+        --focus-ring: #2563eb;
+      }
+
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+        overflow-x: clip;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        font-family: var(--font-sans);
+        font-size: 14px;
+        line-height: 1.45;
+        color: var(--text-primary);
+        background: var(--bg-canvas);
+        overflow-x: clip;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      button, input, summary {
+        font-family: inherit;
+        touch-action: manipulation;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 2px;
+      }
+
+      .app-shell {
+        width: 100%;
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 16px 20px 32px;
+      }
+
+      .mono {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .icon {
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
+        display: inline-block;
+        vertical-align: middle;
+      }
+
+      /* --- Header --- */
       .page-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: 8px 12px;
         margin-bottom: 12px;
       }
-      .page-header h2 { margin: 0; }
+
+      .page-header h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+        color: var(--text-primary);
+      }
+
       .conn-badge {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
+        gap: 7px;
         font-size: 12px;
         font-weight: 600;
-        padding: 4px 10px;
+        padding: 5px 11px;
         border-radius: 999px;
-        border: 1px solid #d1d5db;
-        background: #fff;
-        color: #4b5563;
+        border: 1px solid var(--border-strong);
+        background: var(--bg-surface);
+        color: var(--text-secondary);
       }
-      .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; }
-      .conn-live { border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }
-      .conn-live .conn-dot { background: #16a34a; }
-      .conn-poll { border-color: #fde68a; background: #fffbeb; color: #b45309; }
-      .conn-poll .conn-dot { background: #d97706; }
-      .conn-down { border-color: #fecaca; background: #fef2f2; color: #b91c1c; }
-      .conn-down .conn-dot { background: #dc2626; }
 
-      .overview-card {
-        background: #fff;
-        border: 1px solid #d1d5db;
-        border-radius: 8px;
-        padding: 14px;
-        margin-bottom: 14px;
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      .conn-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #9ca3af;
+        flex-shrink: 0;
       }
+
+      .conn-live { border-color: var(--ok-border);   background: var(--ok-bg);   color: var(--ok-fg); }
+      .conn-live .conn-dot { background: var(--ok-solid); }
+      .conn-poll { border-color: var(--warn-border); background: var(--warn-bg); color: var(--warn-fg); }
+      .conn-poll .conn-dot { background: var(--warn-solid); }
+      .conn-down { border-color: var(--crit-border); background: var(--crit-bg); color: var(--crit-fg); }
+      .conn-down .conn-dot { background: var(--crit-solid); }
+
+      /* --- Overview Card --- */
+      .overview-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 10px;
+        padding: 14px 16px;
+        margin-bottom: 14px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      }
+
       .kpi-grid {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 10px;
       }
-      .kpi-box {
-        border: 1px solid #e5e7eb;
-        border-radius: 6px;
-        padding: 10px 12px;
-        background: #f9fafb;
-      }
-      .kpi-label { font-size: 12px; color: #6b7280; font-weight: 600; }
-      .kpi-value { font-size: 20px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
-      .kpi-sub { font-size: 12px; color: #4b5563; margin-top: 3px; line-height: 1.3; word-break: break-word; }
-      .kpi-ok   .kpi-value { color: #15803d; }
-      .kpi-warn .kpi-value { color: #b45309; }
-      .kpi-crit .kpi-value { color: #b91c1c; }
 
-      .ov-sections { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #eef0f3; }
-      .ov-row { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+      .kpi-box {
+        min-width: 0;
+        border: 1px solid var(--border-subtle);
+        border-radius: 8px;
+        padding: 10px 12px;
+        background: var(--bg-subtle);
+      }
+
+      .kpi-label {
+        font-size: 12px;
+        color: var(--text-muted);
+        font-weight: 600;
+      }
+
+      .kpi-value {
+        font-size: 20px;
+        font-weight: 700;
+        margin-top: 2px;
+        line-height: 1.25;
+        font-variant-numeric: tabular-nums;
+        color: var(--text-primary);
+        overflow-wrap: anywhere;
+      }
+
+      .kpi-sub {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-top: 3px;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+      }
+
+      .kpi-ok   .kpi-value { color: var(--ok-fg); }
+      .kpi-warn .kpi-value { color: var(--warn-fg); }
+      .kpi-crit .kpi-value { color: var(--crit-fg); }
+
+      .ov-sections {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .ov-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        font-size: 13px;
+        min-width: 0;
+      }
+
       .ov-row[hidden] { display: none; }
-      .ov-row-label { flex: 0 0 102px; font-weight: 700; color: #374151; padding-top: 3px; font-size: 12px; }
-      .chip-list { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+
+      .ov-row-label {
+        flex: 0 0 108px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        padding-top: 5px;
+        font-size: 12px;
+      }
+
+      .ov-row-label--crit .icon { color: var(--crit-solid); }
+      .ov-row-label--warn .icon { color: var(--warn-solid); }
+      .ov-row-label--ok   .icon { color: var(--ok-solid); }
+      .ov-row-label--user .icon { color: var(--accent-solid); }
+
+      .chip-list {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 8px;
+      }
+
       .chip {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
-        padding: 3px 8px;
+        gap: 6px;
+        min-height: 28px;
+        max-width: 100%;
+        padding: 4px 10px;
         border-radius: 999px;
         font-size: 12px;
         font-weight: 600;
-        border: 1px solid #d1d5db;
-        background: #f9fafb;
-        color: #1f2937;
+        border: 1px solid var(--border-strong);
+        background: var(--bg-subtle);
+        color: var(--text-primary);
         cursor: pointer;
         line-height: 1.3;
-        font-family: inherit;
-        transition: filter 0.12s ease, transform 0.12s ease;
+        text-align: left;
+        overflow-wrap: anywhere;
+        transition: background-color 0.12s ease, border-color 0.12s ease;
       }
-      .chip:hover { filter: brightness(0.95); }
-      .chip:active { transform: translateY(1px); }
-      .chip-crit { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
-      .chip-warn { background: #fffbeb; border-color: #fcd34d; color: #b45309; }
-      .chip-ok   { background: #f0fdf4; border-color: #86efac; color: #15803d; }
-      .chip-user { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
-      .chip-user.active { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
-      .chip-muted { color: #6b7280; font-size: 12px; padding: 3px 0; }
 
-      .ov-details { margin-top: 2px; font-size: 12px; }
-      .ov-details summary { cursor: pointer; color: #4b5563; font-weight: 600; user-select: none; padding: 2px 0; }
-      .ov-details .chip-list { margin-top: 6px; }
+      .chip:hover { filter: brightness(0.96); }
 
+      .chip-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        background: currentColor;
+      }
+
+      .chip-crit { background: var(--crit-bg);   border-color: var(--crit-border);   color: var(--crit-fg); }
+      .chip-warn { background: var(--warn-bg);   border-color: var(--warn-border);   color: var(--warn-fg); }
+      .chip-ok   { background: var(--ok-bg);     border-color: var(--ok-border);     color: var(--ok-fg); }
+      .chip-user { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent-fg); }
+      .chip-user.active {
+        background: var(--accent-solid);
+        border-color: var(--accent-solid);
+        color: #ffffff;
+      }
+
+      .chip-muted {
+        color: var(--text-muted);
+        font-size: 12px;
+        padding: 5px 0;
+      }
+
+      .ov-details {
+        margin-top: 2px;
+        font-size: 12px;
+      }
+
+      .ov-details summary {
+        display: inline-flex;
+        align-items: center;
+        cursor: pointer;
+        color: var(--text-muted);
+        font-weight: 600;
+        user-select: none;
+        padding: 4px 0;
+      }
+
+      .ov-details summary:hover { color: var(--text-primary); }
+      .ov-details .chip-list { margin-top: 8px; }
+
+      /* --- Filter Bar --- */
       .filter-bar {
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: 10px;
         margin-top: 12px;
-        padding-top: 10px;
-        border-top: 1px solid #eef0f3;
+        padding-top: 12px;
+        border-top: 1px solid var(--border-subtle);
       }
-      .filter-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+
+      .filter-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        min-width: 0;
+      }
+
       .filter-btn {
-        padding: 4px 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 30px;
+        padding: 4px 11px;
         border-radius: 6px;
-        border: 1px solid #d1d5db;
-        background: #fff;
-        color: #374151;
+        border: 1px solid var(--border-strong);
+        background: var(--bg-surface);
+        color: var(--text-secondary);
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
-        font-family: inherit;
+        transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
       }
-      .filter-btn:hover { background: #f3f4f6; }
-      .filter-btn.active { background: #1f2937; border-color: #1f2937; color: #fff; }
-      .search-wrap { position: relative; display: flex; align-items: center; }
+
+      .filter-btn:hover { background: var(--bg-hover); }
+
+      .filter-btn.active {
+        background: var(--text-primary);
+        border-color: var(--text-primary);
+        color: #ffffff;
+      }
+
+      .search-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+        width: 260px;
+        max-width: 100%;
+      }
+
+      .search-icon {
+        position: absolute;
+        left: 9px;
+        width: 14px;
+        height: 14px;
+        color: var(--text-muted);
+        pointer-events: none;
+      }
+
       .search-input {
-        width: 220px;
-        padding: 5px 26px 5px 10px;
-        border: 1px solid #d1d5db;
+        width: 100%;
+        min-height: 32px;
+        padding: 5px 28px 5px 30px;
+        border: 1px solid var(--border-strong);
         border-radius: 6px;
-        font-size: 12px;
-        font-family: inherit;
+        background: var(--bg-surface);
+        color: var(--text-primary);
+        font-size: 13px;
       }
-      .search-input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15); }
+
+      .search-input::placeholder { color: #6b7280; }
+
+      .search-input:focus {
+        outline: none;
+        border-color: var(--focus-ring);
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+      }
+
       .search-clear {
         position: absolute;
-        right: 6px;
+        right: 4px;
+        width: 24px;
+        height: 24px;
         border: none;
+        border-radius: 4px;
         background: transparent;
-        color: #6b7280;
+        color: var(--text-muted);
         cursor: pointer;
-        font-size: 14px;
+        font-size: 15px;
         line-height: 1;
-        padding: 2px;
         display: none;
+        align-items: center;
+        justify-content: center;
       }
-      .search-clear.visible { display: inline; }
+
+      .search-clear:hover {
+        background: var(--bg-hover);
+        color: var(--text-primary);
+      }
+
+      .search-clear.visible { display: inline-flex; }
+
       .empty-filter {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
         text-align: center;
-        color: #6b7280;
-        padding: 24px;
-        border: 1px dashed #d1d5db;
-        border-radius: 6px;
-        background: #fff;
-        margin-bottom: 12px;
+        color: var(--text-muted);
+        padding: 24px 16px;
+        border: 1px dashed var(--border-strong);
+        border-radius: 10px;
+        background: var(--bg-surface);
+        margin-bottom: 14px;
         font-size: 14px;
       }
+
+      .empty-filter[hidden] { display: none; }
+
+      /* --- Servers: Always 1 Server per Row --- */
+      #servers {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
       .server {
-        background: #fff;
-        border: 1px solid #ddd;
-        padding: 12px;
-        margin-bottom: 12px;
-        border-radius: 6px;
+        min-width: 0;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 10px;
+        padding: 14px 16px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
         transition: box-shadow 0.25s ease, border-color 0.25s ease;
       }
-      .server-highlight {
-        border-color: #2563eb;
-        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+
+      .server.server-highlight {
+        border-color: var(--focus-ring);
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
       }
-      .kv { margin: 4px 0; }
-      .kv b { display:inline-block; width: 130px; }
-      .kv-disk { display: flex; align-items: flex-start; gap: 6px; }
-      .kv-disk > b { flex: 0 0 130px; }
-      .disk-list { flex: 1; display: flex; flex-direction: column; gap: 4px; max-width: 720px; }
+
+      .server-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .server-title-group {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px 10px;
+        min-width: 0;
+      }
+
+      .server-name {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--text-primary);
+        overflow-wrap: anywhere;
+      }
+
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-subtle);
+        color: var(--text-secondary);
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+
+      .status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        background: currentColor;
+      }
+
+      .status-online       { background: var(--ok-bg);   border-color: var(--ok-border);   color: var(--ok-fg); }
+      .status-reconnecting { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-fg); }
+      .status-offline      { background: var(--crit-bg); border-color: var(--crit-border); color: var(--crit-fg); }
+
+      .server-updated {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .server-error-banner {
+        margin-top: 10px;
+        padding: 8px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--crit-border);
+        background: var(--crit-bg);
+        color: var(--crit-fg);
+        font-family: var(--font-mono);
+        font-size: 12px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+      }
+
+      .server-error-banner[hidden] { display: none; }
+
+      /* --- Compact Host Info (Plain numbers for CPU & Memory; refined bar only for Disk) --- */
+      .host-info {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 10px 0 12px;
+        font-size: 13px;
+        min-width: 0;
+      }
+
+      .host-stats-inline {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 6px 24px;
+      }
+
+      .stat-pair {
+        display: inline-flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .stat-label {
+        font-weight: 600;
+        color: var(--text-muted);
+        font-size: 12px;
+      }
+
+      .stat-value {
+        font-family: var(--font-mono);
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-primary);
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+      }
+
+      .val-warn { color: var(--warn-fg); }
+      .val-crit { color: var(--crit-fg); }
+
+      .kv-disk {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .kv-disk > .stat-label {
+        flex: 0 0 42px;
+        padding-top: 2px;
+      }
+
+      .disk-list {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        max-width: 760px;
+      }
+
       .disk-row {
         display: grid;
-        grid-template-columns: minmax(110px, 160px) minmax(120px, 220px) 44px auto;
+        grid-template-columns: minmax(90px, 150px) minmax(110px, 210px) 44px auto;
         align-items: center;
         gap: 8px;
-        font-size: 13px;
-        line-height: 1.3;
+        font-size: 12px;
+        line-height: 1.35;
+        min-width: 0;
       }
+
       .disk-mount {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-family: var(--font-mono);
         font-weight: 600;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        color: var(--text-primary);
+        overflow-wrap: anywhere;
+        min-width: 0;
       }
+
       .disk-bar {
-        height: 10px;
-        background: #e5e7eb;
+        height: 8px;
+        background: var(--bar-track);
         border-radius: 999px;
         overflow: hidden;
+        min-width: 0;
       }
+
       .disk-bar-fill {
         height: 100%;
         border-radius: 999px;
-        transition: width 0.2s ease;
+        transition: width 0.25s ease;
       }
-      .disk-pct { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
-      .disk-detail { color: #4b5563; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-      .disk-ok   .disk-bar-fill { background: #16a34a; }
-      .disk-ok   .disk-pct { color: #15803d; }
-      .disk-warn .disk-bar-fill { background: #d97706; }
-      .disk-warn .disk-pct { color: #b45309; }
-      .disk-crit .disk-bar-fill { background: #dc2626; }
-      .disk-crit .disk-pct { color: #b91c1c; }
-      .disk-row.disk-crit .disk-mount { color: #b91c1c; }
-      .disk-total { font-size: 12px; color: #6b7280; margin-top: 2px; }
-      @media (max-width: 900px) {
-        .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+      .disk-pct {
+        font-family: var(--font-mono);
+        font-weight: 700;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
       }
-      @media (max-width: 640px) {
-        .kpi-grid { grid-template-columns: 1fr; }
-        .ov-row { flex-direction: column; gap: 4px; }
-        .ov-row-label { flex: none; padding-top: 0; }
-        .search-wrap, .search-input { width: 100%; box-sizing: border-box; }
-        .kv-disk { flex-direction: column; }
-        .kv-disk > b { flex: none; }
-        .disk-row { grid-template-columns: minmax(90px, 1fr) 1fr 42px; }
-        .disk-detail { grid-column: 1 / -1; padding-bottom: 2px; }
+
+      .disk-detail {
+        font-family: var(--font-mono);
+        color: var(--text-muted);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
       }
-      .gpu-grid { display: grid; gap: 12px; }
+
+      .disk-ok   .disk-bar-fill { background: var(--ok-solid); }
+      .disk-ok   .disk-pct      { color: var(--ok-fg); }
+      .disk-warn .disk-bar-fill { background: var(--warn-solid); }
+      .disk-warn .disk-pct      { color: var(--warn-fg); }
+      .disk-crit .disk-bar-fill { background: var(--crit-solid); }
+      .disk-crit .disk-pct      { color: var(--crit-fg); }
+      .disk-row.disk-crit .disk-mount { color: var(--crit-fg); }
+
+      .disk-total {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-top: 1px;
+        font-family: var(--font-mono);
+      }
+
+      /* --- GPU Grid (Primary Visual Focus) --- */
+      .gpu-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+        min-width: 0;
+      }
+
+      @media (min-width: 900px) {
+        .gpu-grid.gpu-count-2,
+        .gpu-grid.gpu-count-many {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (min-width: 1280px) {
+        .gpu-grid.gpu-count-many {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+
+      .gpu-empty {
+        border: 1px dashed var(--border-strong);
+        border-radius: 8px;
+        padding: 12px;
+        text-align: center;
+        color: var(--text-muted);
+        background: var(--bg-subtle);
+        font-size: 13px;
+      }
+
       .gpu-card {
-        border: 1px solid #eee;
-        border-radius: 6px;
-        padding: 8px;
+        min-width: 0;
+        border: 1px solid var(--border-subtle);
+        border-radius: 8px;
+        padding: 11px 12px;
+        background: var(--bg-subtle);
         display: flex;
         flex-direction: column;
-        gap: 8px;            /* 元件之間留點間距 */
-        height: auto;        /* 讓高度自動撐開 */
+        gap: 8px;
       }
-      .chart-box {
-        height: 180px;       /* 圖表固定高度，你可改 160~220px */
+
+      .gpu-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px 8px;
+        min-width: 0;
       }
-      .gpu-card canvas.gpu-chart {
-        width: 100%;
-        height: 100%;
-        display: block;      /* 避免行內元素造成額外空隙 */
+
+      .gpu-title-wrap {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 6px;
+        min-width: 0;
       }
-      .proc-list { margin-top: 2px; }
-      .proc-list code { background:#f5f5f5; padding:0 4px; border-radius:3px; }
-      .docker-badge {
-        display: inline-block;
-        margin-left: 4px;
-        padding: 0 4px;
-        border-radius: 3px;
+
+      .gpu-index {
+        font-family: var(--font-mono);
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+
+      .gpu-model-name {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        overflow-wrap: anywhere;
+      }
+
+      .gpu-state-tag {
         font-size: 11px;
         font-weight: 600;
-        color: #0369a1;
-        background: #e0f2fe;
-        border: 1px solid #bae6fd;
+        padding: 2px 8px;
+        border-radius: 999px;
+        border: 1px solid var(--border-strong);
+        background: var(--bg-surface);
+        color: var(--text-secondary);
+        flex-shrink: 0;
       }
-      .status-online       { color: #16a34a; font-weight: 700; } /* 綠色粗體 */
-      .status-reconnecting { color: #d97706; font-weight: 700; } /* 橘黃色粗體 */
-      .status-offline      { color: #dc2626; font-weight: 700; } /* 紅色粗體 */
-      .temp-warn           { color: #b45309; font-weight: 700; }
-      .temp-crit           { color: #b91c1c; font-weight: 700; }
+
+      .gpu-state-tag.state-idle { background: var(--ok-bg);     border-color: var(--ok-border);     color: var(--ok-fg); }
+      .gpu-state-tag.state-busy { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent-fg); }
+      .gpu-state-tag.state-warn { background: var(--warn-bg);   border-color: var(--warn-border);   color: var(--warn-fg); }
+      .gpu-state-tag.state-crit { background: var(--crit-bg);   border-color: var(--crit-border);   color: var(--crit-fg); }
+
+      /* Clean plain-number GPU metrics row */
+      .gpu-metrics-line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px 16px;
+        font-size: 12px;
+        min-width: 0;
+      }
+
+      .gpu-metric-item {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 5px;
+      }
+
+      .gpu-metric-k {
+        color: var(--text-muted);
+        font-weight: 600;
+      }
+
+      .gpu-metric-v {
+        font-family: var(--font-mono);
+        font-weight: 700;
+        color: var(--text-primary);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .temp-warn { color: var(--warn-fg); }
+      .temp-crit { color: var(--crit-fg); }
+
+      /* Chart.js container (white backdrop so GPU curve stands out cleanly) */
+      .chart-box {
+        position: relative;
+        width: 100%;
+        height: 164px;
+        min-width: 0;
+        overflow: hidden;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 6px;
+        padding: 6px 6px 2px;
+      }
+
+      .chart-canvas-wrap {
+        position: absolute;
+        inset: 6px 6px 2px 6px;
+      }
+
+      .gpu-card canvas.gpu-chart {
+        display: block;
+      }
+
+      /* Process List */
+      .proc-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .proc-item {
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--text-secondary);
+        min-width: 0;
+        border-radius: 5px;
+        padding: 2px 4px;
+      }
+
+      .proc-item.is-expandable {
+        cursor: pointer;
+      }
+
+      .proc-item.is-expandable:hover {
+        background: var(--bg-hover);
+      }
+
+      .proc-row-main {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 2px 10px;
+        min-width: 0;
+      }
+
+      .proc-left {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 5px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+
+      .proc-user-code {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--bg-surface);
+        color: var(--text-primary);
+        padding: 0 5px;
+        border-radius: 4px;
+        border: 1px solid var(--border-subtle);
+        overflow-wrap: anywhere;
+      }
+
+      .docker-badge {
+        display: inline-block;
+        padding: 0 5px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--docker-fg);
+        background: var(--docker-bg);
+        border: 1px solid var(--docker-border);
+      }
+
+      .proc-right {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-primary);
+        font-variant-numeric: tabular-nums;
+        margin-left: auto;
+      }
+
+      .proc-extra {
+        display: none;
+        margin-top: 3px;
+        padding-top: 3px;
+        border-top: 1px dashed var(--border-strong);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--text-muted);
+        overflow-wrap: anywhere;
+      }
+
+      .proc-item.is-expanded .proc-extra {
+        display: block;
+      }
+
+      .proc-muted {
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.4;
+      }
+
+      /* --- RWD Breakpoints --- */
+      @media (max-width: 900px) {
+        .kpi-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 768px) {
+        .app-shell {
+          padding: 12px 14px 28px;
+        }
+        .overview-card,
+        .server {
+          padding: 12px;
+        }
+        .ov-row {
+          flex-direction: column;
+          gap: 5px;
+        }
+        .ov-row-label {
+          flex: none;
+          padding-top: 0;
+        }
+        .filter-bar {
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .search-wrap {
+          width: 100%;
+        }
+        .search-input {
+          font-size: 16px;
+          min-height: 38px;
+        }
+        .search-clear {
+          width: 30px;
+          height: 30px;
+        }
+        .filter-btn {
+          min-height: 34px;
+        }
+        .chip {
+          min-height: 30px;
+        }
+      }
+
+      @media (max-width: 640px) {
+        .kv-disk {
+          flex-direction: column;
+          gap: 5px;
+        }
+        .kv-disk > .stat-label {
+          flex: none;
+          padding-top: 0;
+        }
+        .disk-list {
+          width: 100%;
+          max-width: none;
+        }
+        .disk-row {
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 4px 8px;
+          padding-bottom: 5px;
+          border-bottom: 1px dashed var(--border-subtle);
+        }
+        .disk-row:last-of-type {
+          border-bottom: none;
+          padding-bottom: 0;
+        }
+        .disk-bar {
+          grid-column: 1 / -1;
+          order: 3;
+        }
+        .disk-detail {
+          grid-column: 1 / -1;
+          order: 4;
+        }
+      }
+
+      @media (max-width: 480px) {
+        .app-shell {
+          padding: 10px 10px 24px;
+        }
+        .page-header h1 {
+          font-size: 18px;
+        }
+        .kpi-grid {
+          grid-template-columns: 1fr;
+          gap: 8px;
+        }
+        .kpi-value {
+          font-size: 18px;
+        }
+        .chart-box {
+          height: 146px;
+        }
+        .gpu-card {
+          padding: 10px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+        *, *::before, *::after {
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
     </style>
   </head>
   <body>
-    <div class="page-header">
-      <h2>Server Monitor</h2>
-      <div id="conn-badge" class="conn-badge" title="Dashboard 與監控後端的連線狀態">
-        <span class="conn-dot"></span>
-        <span id="conn-text">連線中...</span>
-      </div>
+    <div class="app-shell">
+      <header class="page-header">
+        <h1>Server Monitor</h1>
+        <div id="conn-badge" class="conn-badge" role="status" aria-live="polite" title="Dashboard 與監控後端的連線狀態">
+          <span class="conn-dot" aria-hidden="true"></span>
+          <span id="conn-text">連線中...</span>
+        </div>
+      </header>
+
+      <main>
+        <section id="overview" class="overview-card" aria-label="AI 伺服器總覽">
+          <div class="kpi-grid">
+            <div id="kpi-hosts" class="kpi-box">
+              <div class="kpi-label">主機狀態</div>
+              <div id="kpi-hosts-val" class="kpi-value">-</div>
+              <div id="kpi-hosts-sub" class="kpi-sub">載入中...</div>
+            </div>
+            <div id="kpi-gpus" class="kpi-box">
+              <div class="kpi-label">空閒 GPU</div>
+              <div id="kpi-gpus-val" class="kpi-value">-</div>
+              <div id="kpi-gpus-sub" class="kpi-sub">-</div>
+            </div>
+            <div id="kpi-alerts" class="kpi-box">
+              <div class="kpi-label">系統警示</div>
+              <div id="kpi-alerts-val" class="kpi-value">-</div>
+              <div id="kpi-alerts-sub" class="kpi-sub">-</div>
+            </div>
+            <div id="kpi-procs" class="kpi-box">
+              <div class="kpi-label">活躍運算</div>
+              <div id="kpi-procs-val" class="kpi-value">-</div>
+              <div id="kpi-procs-sub" class="kpi-sub">-</div>
+            </div>
+          </div>
+
+          <div class="ov-sections">
+            <div id="ov-offline-row" class="ov-row" hidden>
+              <div class="ov-row-label ov-row-label--crit">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                  <line x1="12" y1="2" x2="12" y2="12"></line>
+                </svg>
+                <span>離線 / 重連</span>
+              </div>
+              <div id="ov-offline-list" class="chip-list"></div>
+            </div>
+
+            <div id="ov-alert-row" class="ov-row" hidden>
+              <div class="ov-row-label ov-row-label--warn">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                  <line x1="12" y1="9" x2="12" y2="13"></line>
+                  <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                </svg>
+                <span>資源 / 硬碟</span>
+              </div>
+              <div id="ov-alert-list" class="chip-list"></div>
+            </div>
+
+            <div id="ov-free-row" class="ov-row">
+              <div class="ov-row-label ov-row-label--ok">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                  <rect x="9" y="9" width="6" height="6"></rect>
+                  <line x1="9" y1="1" x2="9" y2="4"></line>
+                  <line x1="15" y1="1" x2="15" y2="4"></line>
+                  <line x1="9" y1="20" x2="9" y2="23"></line>
+                  <line x1="15" y1="20" x2="15" y2="23"></line>
+                  <line x1="20" y1="9" x2="23" y2="9"></line>
+                  <line x1="20" y1="14" x2="23" y2="14"></line>
+                  <line x1="1" y1="9" x2="4" y2="9"></line>
+                  <line x1="1" y1="14" x2="4" y2="14"></line>
+                </svg>
+                <span>可用 GPU</span>
+              </div>
+              <div id="ov-free-list" class="chip-list"><span class="chip-muted">載入中...</span></div>
+            </div>
+
+            <div id="ov-users-row" class="ov-row" hidden>
+              <div class="ov-row-label ov-row-label--user">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="9" cy="7" r="4"></circle>
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+                <span>使用中</span>
+              </div>
+              <div id="ov-users-list" class="chip-list"></div>
+            </div>
+
+            <details id="ov-all-details" class="ov-details">
+              <summary id="ov-all-summary">全部主機清單 (0)</summary>
+              <div id="ov-all-list" class="chip-list"></div>
+            </details>
+          </div>
+
+          <div class="filter-bar">
+            <div class="filter-buttons" id="filter-buttons" role="group" aria-label="主機篩選">
+              <button type="button" class="filter-btn active" data-filter="all" aria-pressed="true">全部 (0)</button>
+              <button type="button" class="filter-btn" data-filter="free" aria-pressed="false">空閒 GPU (0)</button>
+              <button type="button" class="filter-btn" data-filter="vram16" aria-pressed="false">剩餘 ≥16G (0)</button>
+              <button type="button" class="filter-btn" data-filter="vram24" aria-pressed="false">剩餘 ≥24G (0)</button>
+              <button type="button" class="filter-btn" data-filter="alert" aria-pressed="false">僅異常 (0)</button>
+            </div>
+            <div class="search-wrap">
+              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input id="search-input" class="search-input" type="text" placeholder="搜尋主機、顯卡型號或使用者..." aria-label="搜尋主機、顯卡型號或使用者"/>
+              <button id="search-clear" class="search-clear" type="button" title="清除搜尋" aria-label="清除搜尋">×</button>
+            </div>
+          </div>
+        </section>
+
+        <div id="empty-filter" class="empty-filter" hidden role="status">
+          <span>沒有符合目前篩選條件的主機。</span>
+          <button id="reset-filter-btn" class="filter-btn" type="button">重設篩選條件</button>
+        </div>
+
+        <section id="servers" aria-label="伺服器詳細狀態"></section>
+      </main>
     </div>
-
-    <section id="overview" class="overview-card" aria-label="AI 伺服器總覽">
-      <div class="kpi-grid">
-        <div id="kpi-hosts" class="kpi-box">
-          <div class="kpi-label">主機狀態</div>
-          <div id="kpi-hosts-val" class="kpi-value">-</div>
-          <div id="kpi-hosts-sub" class="kpi-sub">載入中...</div>
-        </div>
-        <div id="kpi-gpus" class="kpi-box">
-          <div class="kpi-label">空閒 GPU</div>
-          <div id="kpi-gpus-val" class="kpi-value">-</div>
-          <div id="kpi-gpus-sub" class="kpi-sub">-</div>
-        </div>
-        <div id="kpi-alerts" class="kpi-box">
-          <div class="kpi-label">系統警示</div>
-          <div id="kpi-alerts-val" class="kpi-value">-</div>
-          <div id="kpi-alerts-sub" class="kpi-sub">-</div>
-        </div>
-        <div id="kpi-procs" class="kpi-box">
-          <div class="kpi-label">活躍運算</div>
-          <div id="kpi-procs-val" class="kpi-value">-</div>
-          <div id="kpi-procs-sub" class="kpi-sub">-</div>
-        </div>
-      </div>
-
-      <div class="ov-sections">
-        <div id="ov-offline-row" class="ov-row" hidden>
-          <div class="ov-row-label">🔴 離線 / 重連</div>
-          <div id="ov-offline-list" class="chip-list"></div>
-        </div>
-        <div id="ov-alert-row" class="ov-row" hidden>
-          <div class="ov-row-label">⚠️ 資源 / 硬碟</div>
-          <div id="ov-alert-list" class="chip-list"></div>
-        </div>
-        <div id="ov-free-row" class="ov-row">
-          <div class="ov-row-label">🟢 可用 GPU</div>
-          <div id="ov-free-list" class="chip-list"><span class="chip-muted">載入中...</span></div>
-        </div>
-        <div id="ov-users-row" class="ov-row" hidden>
-          <div class="ov-row-label">👥 使用中</div>
-          <div id="ov-users-list" class="chip-list"></div>
-        </div>
-        <details id="ov-all-details" class="ov-details">
-          <summary id="ov-all-summary">全部主機清單 (0)</summary>
-          <div id="ov-all-list" class="chip-list"></div>
-        </details>
-      </div>
-
-      <div class="filter-bar">
-        <div class="filter-buttons" id="filter-buttons">
-          <button type="button" class="filter-btn active" data-filter="all">全部 (0)</button>
-          <button type="button" class="filter-btn" data-filter="free">空閒 GPU (0)</button>
-          <button type="button" class="filter-btn" data-filter="vram16">剩 ≥16G (0)</button>
-          <button type="button" class="filter-btn" data-filter="vram24">剩 ≥24G (0)</button>
-          <button type="button" class="filter-btn" data-filter="alert">僅異常 (0)</button>
-        </div>
-        <div class="search-wrap">
-          <input id="search-input" class="search-input" type="text" placeholder="搜尋主機、顯卡型號或使用者..." aria-label="搜尋主機、顯卡型號或使用者"/>
-          <button id="search-clear" class="search-clear" type="button" title="清除搜尋">×</button>
-        </div>
-      </div>
-    </section>
-
-    <div id="empty-filter" class="empty-filter" hidden>沒有符合目前篩選條件的主機。</div>
-    <div id="servers"></div>
 
     <script>
       const socket = io({ transports: ["websocket", "polling"] });
-      const store = {}; // {server: {card, gpuCharts: [Chart,...]}}
-      const OFFLINE_SECS = 20; // 超過這個秒數沒有更新就視為離線，可依你的後端 POLL_INTERVAL 調整
-      const HISTORY_LEN = 120; // 與後端 app.py 的 HISTORY_LEN 保持一致
+      const store = {}; // {server: {card, gpuCharts: [Chart,...], ...}}
+      const OFFLINE_SECS = 20;
+      const HISTORY_LEN = 120;
       const FALLBACK_POLL_MS = 5000;
-      const SOCKET_STALE_MS = 15000; // 超過 15s 沒收到 WebSocket 更新（或已斷線）才啟用 fallback polling
-      const OTHER_GPU_MEM_THRESHOLD_MB = 200; // 未列於 compute process 的顯存差額達此門檻才提示（過濾驅動基礎開銷）
+      const SOCKET_STALE_MS = 15000;
+      const OTHER_GPU_MEM_THRESHOLD_MB = 200;
       const DISK_WARN_PCT = 75;
       const DISK_CRIT_PCT = 90;
       const RAM_WARN_PCT = 85;
       const RAM_CRIT_PCT = 92;
       const CPU_WARN_PCT = 90;
-      const CPU_WARN_STREAK = 3; // 連續 3 次輪詢 >= 90% 才告警，避免瞬間尖峰誤報
-      const GPU_CONTENTION_VRAM_PCT = 85; // 同卡 >= 2 人共用且 VRAM >= 85% 或剩餘 < 2 GiB
+      const CPU_WARN_STREAK = 3;
+      const GPU_CONTENTION_VRAM_PCT = 85;
       const GPU_CONTENTION_FREE_MB = 2048;
-      const GPU_IDLE_VRAM_PCT = 15; // 空閒判定：無 compute 程序、VRAM < 15% 且 Util < 10%
+      const GPU_IDLE_VRAM_PCT = 15;
       const GPU_IDLE_UTIL_PCT = 10;
-      const IDLE_OCCUPY_VRAM_PCT = 30; // 疑似閒置佔卡：有 compute 程序、VRAM >= 30%、Util <= 2% 持續 >= 5 分鐘
+      const IDLE_OCCUPY_VRAM_PCT = 30;
       const IDLE_OCCUPY_UTIL_PCT = 2;
       const IDLE_OCCUPY_MS = 5 * 60 * 1000;
       const GPU_TEMP_WARN_C = 80;
@@ -387,21 +1180,66 @@
       }
 
       function createServerCard(name, serverData, order) {
-        const card = document.createElement('div');
+        const card = document.createElement('article');
         card.className = 'server';
         card.id = 'srv-' + name;
 
-        card.innerHTML = `
-          <h3>${name}</h3>
-          <div class="kv"><b>Status:</b> <span class="status">-</span></div>
-          <div class="kv"><b>Last Date:</b> <span class="last-date">-</span></div>
-          <div class="kv"><b>Last Time:</b> <span class="last-time">-</span></div>
-          <div class="kv"><b>CPU usage:</b> <span class="cpu">-</span></div>
-          <div class="kv"><b>Memory:</b> <span class="mem">-</span></div>
-          <div class="kv kv-disk"><b>Disk:</b> <div class="disk-list">-</div></div>
-          <div class="kv"><b>GPUs:</b> <span class="gpus">-</span></div>
-          <div class="gpu-grid"></div>
+        const header = document.createElement('div');
+        header.className = 'server-header';
+
+        const titleGroup = document.createElement('div');
+        titleGroup.className = 'server-title-group';
+
+        const heading = document.createElement('h2');
+        heading.className = 'server-name';
+        heading.textContent = name;
+
+        const statusPill = document.createElement('span');
+        statusPill.className = 'status-pill';
+        const statusDot = document.createElement('span');
+        statusDot.className = 'status-dot';
+        statusDot.setAttribute('aria-hidden', 'true');
+        const statusText = document.createElement('span');
+        statusText.className = 'status-text';
+        statusText.textContent = '-';
+        statusPill.append(statusDot, statusText);
+
+        titleGroup.append(heading, statusPill);
+
+        const updatedEl = document.createElement('span');
+        updatedEl.className = 'server-updated';
+        updatedEl.textContent = '-';
+
+        header.append(titleGroup, updatedEl);
+
+        const errBanner = document.createElement('div');
+        errBanner.className = 'server-error-banner';
+        errBanner.hidden = true;
+
+        const hostInfo = document.createElement('div');
+        hostInfo.className = 'host-info';
+        hostInfo.innerHTML = `
+          <div class="host-stats-inline">
+            <div class="stat-pair">
+              <span class="stat-label">CPU</span>
+              <span class="stat-value cpu">-</span>
+            </div>
+            <div class="stat-pair">
+              <span class="stat-label">Memory</span>
+              <span class="stat-value mem">-</span>
+            </div>
+          </div>
+          <div class="kv-disk">
+            <span class="stat-label">Disk</span>
+            <div class="disk-list">-</div>
+          </div>
         `;
+
+        const gpuGrid = document.createElement('div');
+        gpuGrid.className = 'gpu-grid';
+
+        card.append(header, errBanner, hostInfo, gpuGrid);
+
         store[name] = {
           card,
           gpuCharts: [],
@@ -427,6 +1265,11 @@
           val /= 1024;
         }
         return `${val.toFixed(1)} EiB`;
+      }
+
+      function formatGiB(mb) {
+        if (mb == null || !Number.isFinite(Number(mb))) return '-';
+        return `${(Number(mb) / 1024).toFixed(1)}G`;
       }
 
       function resolveDiskPct(disk) {
@@ -464,9 +1307,9 @@
             : (Math.abs(pct - Math.round(pct)) < 0.05 ? `${Math.round(pct)}%` : `${pct.toFixed(1)}%`);
 
           let levelClass = 'disk-ok';
-          if (pct != null && pct >= 90) {
+          if (pct != null && pct >= DISK_CRIT_PCT) {
             levelClass = 'disk-crit';
-          } else if (pct != null && pct >= 75) {
+          } else if (pct != null && pct >= DISK_WARN_PCT) {
             levelClass = 'disk-warn';
           }
 
@@ -485,6 +1328,7 @@
 
           const barEl = document.createElement('div');
           barEl.className = 'disk-bar';
+          barEl.setAttribute('aria-hidden', 'true');
           const fillEl = document.createElement('div');
           fillEl.className = 'disk-bar-fill';
           fillEl.style.width = `${pctWidth}%`;
@@ -512,18 +1356,19 @@
       }
 
       function renderStatus(card, isOnline, st) {
-        const el = card.querySelector('.status');
-        if (!el) return;
-        el.classList.remove('status-online', 'status-reconnecting', 'status-offline');
+        const pill = card.querySelector('.status-pill');
+        const txt = card.querySelector('.status-text');
+        if (!pill || !txt) return;
+        pill.classList.remove('status-online', 'status-reconnecting', 'status-offline');
         if (isOnline) {
-          el.textContent = '🟢 上線';
-          el.classList.add('status-online');
+          txt.textContent = '上線';
+          pill.classList.add('status-online');
           return;
         }
         if (st && st.reconnecting) {
           const attempt = (st.retryCount || 0) + 1;
-          el.textContent = attempt > 1 ? `🟡 重連中...（第 ${attempt} 次嘗試）` : '🟡 重連中...';
-          el.classList.add('status-reconnecting');
+          txt.textContent = attempt > 1 ? `重連中...（第 ${attempt} 次嘗試）` : '重連中...';
+          pill.classList.add('status-reconnecting');
           return;
         }
         let detail = '';
@@ -535,10 +1380,10 @@
           }
           detail = `（${parts.join('，')}）`;
         }
-        el.textContent = `🔴 離線${detail}`;
-        el.classList.add('status-offline');
+        txt.textContent = `離線${detail}`;
+        pill.classList.add('status-offline');
       }
-      
+
       function renderGpuCanvases(name, gpuCount) {
         const st = store[name];
         const wrap = st.card.querySelector('.gpu-grid');
@@ -551,55 +1396,124 @@
 
         wrap.innerHTML = '';
         st.gpuCharts = [];
-            
-        // 沒 GPU 的情況
+        wrap.classList.remove('gpu-count-1', 'gpu-count-2', 'gpu-count-many');
+
         if (!gpuCount || gpuCount <= 0) {
-          wrap.style.gridTemplateColumns = '1fr';
-          wrap.innerHTML = `<div class="gpu-card">No GPU detected</div>`;
+          wrap.innerHTML = `<div class="gpu-empty">No GPU detected</div>`;
           return;
         }
-      
-        // 依 GPU 數量決定欄數（1 顆=1欄，2 顆=2欄，…）
-        wrap.style.gridTemplateColumns = `repeat(${Math.min(gpuCount, 3)}, 1fr)`; // 最多三欄，超過自動換行
-      
+
+        if (gpuCount === 1) {
+          wrap.classList.add('gpu-count-1');
+        } else if (gpuCount === 2) {
+          wrap.classList.add('gpu-count-2');
+        } else {
+          wrap.classList.add('gpu-count-many');
+        }
+
         for (let i = 0; i < gpuCount; i++) {
           const holder = document.createElement('div');
           holder.className = 'gpu-card';
           holder.innerHTML = `
-            <div><b>GPU ${i}</b> <span class="gpu-name-${i}"></span></div>
-            <div class="kv" style="font-size:13px;">
-              <b>Util:</b> <span class="gpu-util-${i}">-</span>
+            <div class="gpu-card-head">
+              <div class="gpu-title-wrap">
+                <span class="gpu-index">GPU ${i}</span>
+                <span class="gpu-model-name gpu-name-${i}"></span>
+              </div>
+              <span class="gpu-state-tag gpu-state-${i}">-</span>
             </div>
-            <div class="kv" style="font-size:13px;">
-              <b>Power:</b> <span class="gpu-power-${i}">-</span>
-            </div>
-            <div class="kv" style="font-size:13px;">
-              <b>Temp:</b> <span class="gpu-temp-${i}">-</span>
+            <div class="gpu-metrics-line">
+              <span class="gpu-metric-item"><span class="gpu-metric-k">Util</span><span class="gpu-metric-v gpu-util-${i}">-</span></span>
+              <span class="gpu-metric-item"><span class="gpu-metric-k">VRAM</span><span class="gpu-metric-v gpu-vram-${i}">-</span></span>
+              <span class="gpu-metric-item"><span class="gpu-metric-k">Power</span><span class="gpu-metric-v gpu-power-${i}">-</span></span>
+              <span class="gpu-metric-item"><span class="gpu-metric-k">Temp</span><span class="gpu-metric-v gpu-temp-${i}">-</span></span>
             </div>
             <div class="chart-box">
-              <canvas class="gpu-chart"></canvas>
+              <div class="chart-canvas-wrap">
+                <canvas class="gpu-chart" aria-label="GPU ${i} VRAM 使用趨勢圖"></canvas>
+              </div>
             </div>
             <div class="proc-list proc-list-${i}"></div>
           `;
           wrap.appendChild(holder);
-        
-          // 讓圖表自適應卡片寬度
+
           const ctx = holder.querySelector('canvas').getContext('2d');
           const chart = new Chart(ctx, {
             type: 'line',
-            data: { labels: [], datasets: [{ label: `GPU${i} memory (MB)`, data: [], fill: false }] },
+            data: {
+              labels: [],
+              datasets: [{
+                label: `GPU ${i} VRAM`,
+                data: [],
+                fill: true,
+                borderColor: '#2563eb',
+                backgroundColor: 'rgba(37, 99, 235, 0.10)',
+                borderWidth: 2,
+                tension: 0.2,
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                pointHitRadius: 12,
+                pointHoverBackgroundColor: '#2563eb'
+              }]
+            },
             options: {
               animation: false,
               responsive: true,
-              maintainAspectRatio: false, // 高度用 CSS 控
-              scales: { x: { display: true }, y: { beginAtZero: true } }
+              maintainAspectRatio: false,
+              resizeDelay: 60,
+              interaction: { mode: 'index', intersect: false },
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  backgroundColor: 'rgba(17, 24, 39, 0.92)',
+                  titleColor: '#f9fafb',
+                  bodyColor: '#f9fafb',
+                  padding: 8,
+                  displayColors: false,
+                  callbacks: {
+                    label: ctxItem => {
+                      const mb = Number(ctxItem.parsed.y) || 0;
+                      return `VRAM: ${(mb / 1024).toFixed(2)} GiB (${Math.round(mb)} MB)`;
+                    }
+                  }
+                }
+              },
+              scales: {
+                x: {
+                  grid: { display: false },
+                  border: { display: false },
+                  ticks: {
+                    color: '#525866',
+                    maxTicksLimit: 5,
+                    maxRotation: 0,
+                    autoSkipPadding: 14,
+                    font: { size: 11 }
+                  }
+                },
+                y: {
+                  beginAtZero: true,
+                  border: { display: false },
+                  grid: { color: 'rgba(15, 23, 42, 0.07)' },
+                  ticks: {
+                    color: '#525866',
+                    maxTicksLimit: 4,
+                    font: { size: 11 },
+                    callback: val => {
+                      const n = Number(val);
+                      if (!Number.isFinite(n)) return val;
+                      if (n === 0) return '0G';
+                      const gib = n / 1024;
+                      return gib >= 10 ? `${Math.round(gib)}G` : `${gib.toFixed(1)}G`;
+                    }
+                  }
+                }
+              }
             }
           });
           st.gpuCharts.push(chart);
         }
       }
-      
-      
+
       function formatLocalDate(d) {
         const yyyy = d.getFullYear();
         const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -609,13 +1523,11 @@
 
       function makeTimeLabel(ts) {
         const d = new Date(ts);
-        // 24h: HH:MM:SS.mmm ；要 12h 就改成 d.toLocaleTimeString() + '.' + d.getMilliseconds()
         const hh = String(d.getHours()).padStart(2, '0');
         const mm = String(d.getMinutes()).padStart(2, '0');
         const ss = String(d.getSeconds()).padStart(2, '0');
         return `${hh}:${mm}:${ss}`;
       }
-
 
       function appendGpuPoints(name, ts, memUsedList) {
         const st = store[name];
@@ -623,23 +1535,20 @@
 
         const timeLabel = makeTimeLabel(ts);
 
-        // 如果 GPU 數量變了，先重建畫布
         if (st.gpuCharts.length !== memUsedList.length) {
           renderGpuCanvases(name, memUsedList.length);
         }
-      
+
         memUsedList.forEach((mb, idx) => {
           const chart = st.gpuCharts[idx];
           if (!chart) return;
-        
+
           const labels = chart.data.labels;
           const data = chart.data.datasets[0].data;
-        
+
           if (labels.length && labels[labels.length - 1] === timeLabel) {
-            // 同一個時間標籤 → 覆寫最後一點
             data[data.length - 1] = mb;
           } else {
-            // 新時間標籤 → 直接 push
             labels.push(timeLabel);
             data.push(mb);
             if (labels.length > HISTORY_LEN) {
@@ -647,8 +1556,8 @@
               data.shift();
             }
           }
-        
-          chart.update('none'); // 不要動畫，加快更新
+
+          chart.update('none');
         });
       }
 
@@ -686,8 +1595,6 @@
         return seeded;
       }
 
-      
-
       function updateCard(name, payload) {
         let st = store[name];
         const data = payload.metrics || payload;
@@ -697,10 +1604,11 @@
         } else if (typeof payload.order === 'number' && payload.order !== st.order) {
           placeCardInOrder(name, payload.order);
         }
-      
+
         const card = st.card;
-      
-        // 如果是錯誤、重連中或明確離線（例如 SSH 連不上），直接標為離線/重連中並保留錯誤訊息
+        const errBanner = card.querySelector('.server-error-banner');
+        const updatedEl = card.querySelector('.server-updated');
+
         const errMsg = payload.error || payload.last_error;
         if (errMsg || payload.online === false || payload.reconnecting) {
           st.isOffline = true;
@@ -720,28 +1628,32 @@
           st.highCpuStreak = 0;
           st.gpuIdleSince = {};
           renderStatus(card, false, st);
-          if (data.last_update) {
+
+          if (data && data.last_update && updatedEl) {
             const d = new Date(data.last_update);
-            card.querySelector('.last-date').textContent = formatLocalDate(d);
-            card.querySelector('.last-time').textContent = makeTimeLabel(d);
+            updatedEl.textContent = `${formatLocalDate(d)} ${makeTimeLabel(d)}`;
           }
-          // 額外把錯誤訊息放到 CPU 行方便排查
-          const cpuEl = card.querySelector('.cpu');
-          if (cpuEl && errMsg) {
-            cpuEl.textContent = errMsg;
-          } else if (cpuEl && !st.reconnecting) {
-            cpuEl.textContent = 'Offline';
+
+          if (errBanner) {
+            const firstLine = errMsg ? String(errMsg).split('\n')[0] : (st.reconnecting ? '正在重新建立 SSH 連線...' : 'Offline');
+            errBanner.textContent = firstLine;
+            errBanner.title = errMsg || '';
+            errBanner.hidden = false;
           }
           scheduleOverviewRender();
           return;
         }
+
         st.isOffline = false;
         st.reconnecting = false;
         st.retryCount = 0;
         st.nextRetryMs = null;
         st.latestMetrics = data;
+        if (errBanner) {
+          errBanner.hidden = true;
+          errBanner.textContent = '';
+        }
 
-        // 僅在收到新時間戳時更新連續 CPU 高負載計數（避免重複快照膨脹）
         if (data.last_update && data.last_update !== st.lastMetricTs) {
           st.lastMetricTs = data.last_update;
           if (typeof data.cpu_usage_pct === 'number' && data.cpu_usage_pct >= CPU_WARN_PCT) {
@@ -750,7 +1662,7 @@
             st.highCpuStreak = 0;
           }
         }
-        // 追蹤疑似閒置佔卡（有 compute 程序、VRAM >= 30%、Util <= 2%）
+
         const idleNow = Date.now();
         const nextIdleSince = {};
         if (Array.isArray(data.gpus)) {
@@ -764,77 +1676,90 @@
           });
         }
         st.gpuIdleSince = nextIdleSince;
-      
-        // 基本資訊
+
         if (data.last_update) {
           const d = new Date(data.last_update);
-          const dateStr = formatLocalDate(d);
-          const timeStr = makeTimeLabel(d);
-          card.querySelector('.last-date').textContent = dateStr;
-          card.querySelector('.last-time').textContent = timeStr;
-        
-          // 記錄最後成功更新時間（之後定時器會用來判定離線）
+          if (updatedEl) updatedEl.textContent = `${formatLocalDate(d)} ${makeTimeLabel(d)}`;
           st.lastUpdateMs = d.getTime();
         } else {
-          card.querySelector('.last-date').textContent = '-';
-          card.querySelector('.last-time').textContent = '-';
+          if (updatedEl) updatedEl.textContent = '-';
           st.lastUpdateMs = null;
         }
-      
-        // 確認「資料沒過期」且「無錯誤」才判定為上線
-        const ageSec = (Date.now() - st.lastUpdateMs) / 1000;
-        const isExpired = ageSec > OFFLINE_SECS;
-        renderStatus(card, !isExpired && st.lastUpdateMs != null);
 
-        const cpuPct = data.cpu_usage_pct;
-        card.querySelector('.cpu').textContent = (cpuPct == null ? '-' : `${cpuPct.toFixed(1)}%`);
-        if (data.mem_total_mb != null) {
-          card.querySelector('.mem').textContent = `${data.mem_used_mb} / ${data.mem_total_mb} MB`;
-        } else {
-          card.querySelector('.mem').textContent = '-';
+        const ageSec = st.lastUpdateMs != null ? (Date.now() - st.lastUpdateMs) / 1000 : Infinity;
+        const isExpired = ageSec > OFFLINE_SECS;
+        renderStatus(card, !isExpired && st.lastUpdateMs != null, st);
+
+        // CPU (plain number)
+        const cpuEl = card.querySelector('.cpu');
+        if (cpuEl) {
+          cpuEl.classList.remove('val-warn', 'val-crit');
+          const cpuPct = data.cpu_usage_pct;
+          if (typeof cpuPct === 'number' && Number.isFinite(cpuPct)) {
+            cpuEl.textContent = `${cpuPct.toFixed(1)}%`;
+            if (cpuPct >= CPU_WARN_PCT) cpuEl.classList.add('val-warn');
+          } else {
+            cpuEl.textContent = '-';
+          }
         }
 
-        // 硬碟各掛載點使用狀況
+        // Memory (plain number)
+        const memEl = card.querySelector('.mem');
+        if (memEl) {
+          memEl.classList.remove('val-warn', 'val-crit');
+          if (data.mem_total_mb > 0 && data.mem_used_mb != null) {
+            const ramPct = (data.mem_used_mb / data.mem_total_mb) * 100;
+            memEl.textContent = `${formatGiB(data.mem_used_mb)} / ${formatGiB(data.mem_total_mb)} (${Math.round(ramPct)}%)`;
+            memEl.title = `${data.mem_used_mb} / ${data.mem_total_mb} MB`;
+            if (ramPct >= RAM_CRIT_PCT) {
+              memEl.classList.add('val-crit');
+            } else if (ramPct >= RAM_WARN_PCT) {
+              memEl.classList.add('val-warn');
+            }
+          } else {
+            memEl.textContent = '-';
+          }
+        }
+
+        // Disk (refined bar)
         renderDisks(card, data);
 
-        // GPU 列表摘要
-        if (data.gpus && data.gpus.length) {
-          card.querySelector('.gpus').textContent =
-            data.gpus.map((g, i) => {
-              const utilTxt = (g.util != null ? `${Math.round(g.util)}%` : '-');
-              const tempTxt = (g.temp_c != null ? `${Math.round(g.temp_c)}°C` : '-');
-              const pwrTxt = (g.power_draw != null ? `${Math.round(g.power_draw)}W` : '-');
-              return `#${i} ${g.name} util:${utilTxt} temp:${tempTxt} power:${pwrTxt} mem:${g.mem_used}/${g.mem_total}MB`;
-            }).join(' | ');
-        } else {
-          card.querySelector('.gpus').textContent = 'none';
-        }
-
-        // GPU 名稱標題
+        // GPUs
         const gpuGrid = card.querySelector('.gpu-grid');
         if (data.gpus && data.gpus.length) {
           if (store[name].gpuCharts.length !== data.gpus.length) {
             renderGpuCanvases(name, data.gpus.length);
           }
           data.gpus.forEach((g, i) => {
-            const el = gpuGrid.querySelector(`.gpu-name-${i}`);
-            if (el) el.textContent = `(${g.name})`;
-
-            // 設定 y 軸上限為該 GPU 的最大記憶體
-            const chart = store[name].gpuCharts[i];
-            if (chart && g.mem_total) {
-              chart.options.scales.y.max = Number(g.mem_total);   // mem_total 單位通常是 MiB
+            const nameEl = gpuGrid.querySelector(`.gpu-name-${i}`);
+            if (nameEl) {
+              nameEl.textContent = shortenGpuName(g.name);
+              nameEl.title = g.name || '';
             }
 
-            // 使用率 (%)
+            const chart = store[name].gpuCharts[i];
+            if (chart && g.mem_total) {
+              chart.options.scales.y.max = Number(g.mem_total);
+            }
+
             const utilEl = gpuGrid.querySelector(`.gpu-util-${i}`);
             if (utilEl) utilEl.textContent = (g.util != null ? `${g.util.toFixed(0)}%` : '-');
 
-            // 功耗 (W)（若同時有 power_limit 也順便顯示）
+            const vramEl = gpuGrid.querySelector(`.gpu-vram-${i}`);
+            const vramPct = (g.mem_total > 0 && g.mem_used != null) ? (g.mem_used / g.mem_total) * 100 : null;
+            if (vramEl) {
+              if (g.mem_total != null && g.mem_used != null) {
+                vramEl.textContent = `${formatGiB(g.mem_used)} / ${formatGiB(g.mem_total)} (${Math.round(vramPct || 0)}%)`;
+                vramEl.title = `${Math.round(g.mem_used)} / ${Math.round(g.mem_total)} MB`;
+              } else {
+                vramEl.textContent = '-';
+              }
+            }
+
             const pwrEl = gpuGrid.querySelector(`.gpu-power-${i}`);
             if (pwrEl) {
               if (g.power_draw != null && g.power_limit != null) {
-                pwrEl.textContent = `${g.power_draw.toFixed(0)} W / ${g.power_limit.toFixed(0)} W`;
+                pwrEl.textContent = `${g.power_draw.toFixed(0)} / ${g.power_limit.toFixed(0)} W`;
               } else if (g.power_draw != null) {
                 pwrEl.textContent = `${g.power_draw.toFixed(0)} W`;
               } else {
@@ -842,7 +1767,6 @@
               }
             }
 
-            // 溫度 (°C)
             const tempEl = gpuGrid.querySelector(`.gpu-temp-${i}`);
             if (tempEl) {
               tempEl.classList.remove('temp-warn', 'temp-crit');
@@ -858,7 +1782,38 @@
               }
             }
 
-            // 渲染該 GPU 的 process 使用者清單（只列 compute process，顯存差額明顯時另行提示）
+            // GPU State Tag
+            const stateEl = gpuGrid.querySelector(`.gpu-state-${i}`);
+            if (stateEl) {
+              stateEl.classList.remove('state-idle', 'state-busy', 'state-warn', 'state-crit');
+              const procs = Array.isArray(g.procs) ? g.procs : [];
+              const freeMb = getGpuFreeMb(g);
+              const knownUsers = new Set(procs.map(p => getProcDisplayInfo(p)).filter(x => x.isKnown).map(x => x.userKey));
+              const idleSince = st.gpuIdleSince && st.gpuIdleSince[i];
+              const isIdleOccupy = Boolean(idleSince && (idleNow - idleSince) >= IDLE_OCCUPY_MS);
+
+              if (typeof g.temp_c === 'number' && g.temp_c >= GPU_TEMP_CRIT_C) {
+                stateEl.textContent = '過熱';
+                stateEl.classList.add('state-crit');
+              } else if (knownUsers.size >= 2 && ((vramPct || 0) >= GPU_CONTENTION_VRAM_PCT || freeMb < GPU_CONTENTION_FREE_MB)) {
+                stateEl.textContent = '多人搶卡';
+                stateEl.classList.add((vramPct || 0) >= 92 || freeMb < 1024 ? 'state-crit' : 'state-warn');
+              } else if (isIdleOccupy) {
+                stateEl.textContent = '疑似閒置';
+                stateEl.classList.add('state-warn');
+              } else if (isGpuFree(g)) {
+                stateEl.textContent = '空閒';
+                stateEl.classList.add('state-idle');
+              } else if (typeof g.temp_c === 'number' && g.temp_c >= GPU_TEMP_WARN_C) {
+                stateEl.textContent = '偏熱';
+                stateEl.classList.add('state-warn');
+              } else {
+                stateEl.textContent = knownUsers.size >= 2 ? `${knownUsers.size}人共用` : '使用中';
+                stateEl.classList.add('state-busy');
+              }
+            }
+
+            // Process list
             const list = gpuGrid.querySelector(`.proc-list-${i}`);
             if (list) {
               const procs = Array.isArray(g.procs) ? g.procs : [];
@@ -870,61 +1825,102 @@
 
               list.innerHTML = '';
               if (procs.length) {
-                // 顯示前 5 個（使用 DOM 建立避免 XSS）
                 procs.slice(0, 5).forEach(p => {
                   const pInfo = getProcDisplayInfo(p);
                   const procName = p.proc ? p.proc.split('/').pop() : '';
                   const elapsedTxt = formatEtime(p.etime);
 
-                  const row = document.createElement('div');
-                  row.style.cssText = 'font-size:12px;line-height:1.3;';
-                  const tipParts = [];
-                  if (pInfo.cid) tipParts.push(`Docker container: ${pInfo.cid}`);
-                  if (p.proc) tipParts.push(p.proc);
-                  if (p.etime) tipParts.push(`etime: ${p.etime}`);
-                  if (tipParts.length) row.title = tipParts.join(' | ');
+                  const item = document.createElement('div');
+                  item.className = 'proc-item';
+
+                  const mainRow = document.createElement('div');
+                  mainRow.className = 'proc-row-main';
+
+                  const left = document.createElement('div');
+                  left.className = 'proc-left';
 
                   const code = document.createElement('code');
+                  code.className = 'proc-user-code';
                   code.textContent = pInfo.displayName;
-                  row.appendChild(code);
+                  left.appendChild(code);
 
                   if (pInfo.isDockerNonRoot) {
                     const badge = document.createElement('span');
                     badge.className = 'docker-badge';
-                    badge.title = `Docker container: ${pInfo.cid}`;
                     badge.textContent = 'docker';
-                    row.appendChild(badge);
+                    left.appendChild(badge);
                   }
 
-                  let suffix = ` • pid ${p.pid} • ${procName} • ${p.mem_used} MB`;
-                  if (elapsedTxt) suffix += ` • 已跑 ${elapsedTxt}`;
-                  row.appendChild(document.createTextNode(suffix));
-                  list.appendChild(row);
+                  const pidMeta = document.createElement('span');
+                  pidMeta.className = 'mono';
+                  pidMeta.textContent = `pid ${p.pid}` + (procName ? ` · ${procName}` : '');
+                  left.appendChild(pidMeta);
+
+                  const right = document.createElement('div');
+                  right.className = 'proc-right';
+                  const memDisplay = p.mem_used >= 1024 ? formatGiB(p.mem_used) : `${Math.round(p.mem_used)} MB`;
+                  right.textContent = elapsedTxt ? `${memDisplay} · ${elapsedTxt}` : memDisplay;
+
+                  mainRow.append(left, right);
+                  item.appendChild(mainRow);
+
+                  const extraParts = [];
+                  if (pInfo.cid) extraParts.push(`Docker: ${pInfo.cid}`);
+                  if (p.proc) extraParts.push(`Path: ${p.proc}`);
+                  if (p.etime) extraParts.push(`etime: ${p.etime}`);
+                  if (p.mem_used != null) extraParts.push(`${Math.round(p.mem_used)} MB`);
+
+                  if (extraParts.length) {
+                    item.classList.add('is-expandable');
+                    item.tabIndex = 0;
+                    item.setAttribute('role', 'button');
+                    item.setAttribute('aria-expanded', 'false');
+                    item.title = '點擊展開完整程序資訊';
+
+                    const extra = document.createElement('div');
+                    extra.className = 'proc-extra';
+                    extra.textContent = extraParts.join('  |  ');
+                    item.appendChild(extra);
+
+                    const toggleExtra = () => {
+                      const next = !item.classList.contains('is-expanded');
+                      item.classList.toggle('is-expanded', next);
+                      item.setAttribute('aria-expanded', next ? 'true' : 'false');
+                    };
+                    item.addEventListener('click', toggleExtra);
+                    item.addEventListener('keydown', ev => {
+                      if (ev.key === 'Enter' || ev.key === ' ') {
+                        ev.preventDefault();
+                        toggleExtra();
+                      }
+                    });
+                  }
+
+                  list.appendChild(item);
                 });
 
                 if (procs.length > 5) {
                   const more = document.createElement('div');
-                  more.style.cssText = 'font-size:12px;color:#888;line-height:1.3;';
+                  more.className = 'proc-muted';
                   more.textContent = `...另有 ${procs.length - 5} 個運算程序`;
                   list.appendChild(more);
                 }
               } else {
                 const empty = document.createElement('div');
-                empty.style.cssText = 'font-size:12px;color:#888;';
+                empty.className = 'proc-muted';
                 empty.textContent = otherMem >= OTHER_GPU_MEM_THRESHOLD_MB ? '(no compute processes)' : '(no processes)';
                 list.appendChild(empty);
               }
 
               if (otherMem >= OTHER_GPU_MEM_THRESHOLD_MB) {
                 const note = document.createElement('div');
-                note.style.cssText = 'font-size:12px;color:#888;line-height:1.3;margin-top:2px;';
-                note.textContent = `其他/GUI 顯存占用（未列於運算程序）：約 ${Math.round(otherMem)} MB`;
+                note.className = 'proc-muted';
+                note.textContent = `其他 / GUI 顯存占用（未列於運算程序）：約 ${Math.round(otherMem)} MB`;
                 list.appendChild(note);
               }
             }
           });
 
-          // 追加時間點（util 陣列）
           appendGpuPoints(name, data.last_update || new Date().toISOString(), data.gpus.map(g => g.mem_used ?? 0));
         } else {
           renderGpuCanvases(name, 0);
@@ -937,11 +1933,6 @@
           .replace(/^NVIDIA\s+/i, '')
           .replace(/^GeForce\s+/i, '')
           .trim() || 'GPU';
-      }
-
-      function formatGiB(mb) {
-        if (mb == null || !Number.isFinite(Number(mb))) return '-';
-        return `${(Number(mb) / 1024).toFixed(1)}G`;
       }
 
       function getProcDisplayInfo(p) {
@@ -1031,7 +2022,6 @@
         let procCount = 0;
 
         if (online) {
-          // 1. 硬碟各掛載點警示
           const disks = Array.isArray(m.disks) ? m.disks : [];
           disks.forEach(d => {
             const mount = d.mount || '/';
@@ -1055,7 +2045,6 @@
             }
           });
 
-          // 2. GPU 空閒、多人搶卡、疑似閒置佔卡、活躍使用者
           const gpus = Array.isArray(m.gpus) ? m.gpus : [];
           totalGpus = gpus.length;
           const hostGpuUsers = new Set();
@@ -1069,7 +2058,7 @@
             const procs = Array.isArray(g.procs) ? g.procs : [];
             procCount += procs.length;
 
-            const gpuUsers = new Map(); // userKey -> shortDisplay
+            const gpuUsers = new Map();
             procs.forEach(p => {
               const pInfo = getProcDisplayInfo(p);
               searchParts.push(...pInfo.searchTerms, p.proc || '');
@@ -1099,7 +2088,6 @@
               freeGpus.push({ idx, model: shortName, freeMb, totalMb: Number(g.mem_total) || 0 });
             }
 
-            // 同卡多人搶顯存（OOM 風險）
             const knownGpuUsers = Array.from(gpuUsers.values());
             if (knownGpuUsers.length >= 2 && (vramPct >= GPU_CONTENTION_VRAM_PCT || freeMb < GPU_CONTENTION_FREE_MB)) {
               const isCrit = vramPct >= 92 || freeMb < 1024;
@@ -1111,7 +2099,6 @@
               });
             }
 
-            // 疑似閒置佔卡（有 compute 程序、VRAM >= 30%、Util <= 2% 持續 >= 5m）
             const idleSince = st.gpuIdleSince && st.gpuIdleSince[idx];
             if (idleSince && (now - idleSince) >= IDLE_OCCUPY_MS) {
               const mins = Math.floor((now - idleSince) / 60000);
@@ -1123,7 +2110,6 @@
               });
             }
 
-            // GPU 過熱告警（>= 80°C 注意，>= 85°C 嚴重）
             if (typeof g.temp_c === 'number' && Number.isFinite(g.temp_c)) {
               if (g.temp_c >= GPU_TEMP_CRIT_C || g.temp_c >= GPU_TEMP_WARN_C) {
                 alerts.push({
@@ -1138,7 +2124,6 @@
 
           const sharedSuffix = hostGpuUsers.size >= 2 ? ` (${hostGpuUsers.size}人共用)` : '';
 
-          // 3. 主機系統 RAM 吃緊（易觸發 OOM Killer）
           if (m.mem_total_mb > 0 && m.mem_used_mb != null) {
             const ramPct = (m.mem_used_mb / m.mem_total_mb) * 100;
             if (ramPct >= RAM_CRIT_PCT || ramPct >= RAM_WARN_PCT) {
@@ -1151,7 +2136,6 @@
             }
           }
 
-          // 4. 主機 CPU 持續滿載
           if (st.highCpuStreak >= CPU_WARN_STREAK && typeof m.cpu_usage_pct === 'number') {
             alerts.push({
               severity: 'warn',
@@ -1191,7 +2175,8 @@
           updateSearchClearBtn();
           renderOverview();
         }
-        st.card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        st.card.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'center' });
         st.card.classList.remove('server-highlight');
         void st.card.offsetWidth;
         st.card.classList.add('server-highlight');
@@ -1202,11 +2187,17 @@
         }, 1600);
       }
 
-      function makeChip(text, className, title, onClick) {
+      function makeChip(text, className, title, onClick, withDot) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `chip ${className || ''}`.trim();
-        btn.textContent = text;
+        if (withDot) {
+          const dot = document.createElement('span');
+          dot.className = 'chip-dot';
+          dot.setAttribute('aria-hidden', 'true');
+          btn.appendChild(dot);
+        }
+        btn.appendChild(document.createTextNode(text));
         if (title) btn.title = title;
         if (onClick) btn.addEventListener('click', onClick);
         return btn;
@@ -1215,7 +2206,7 @@
       function renderChipList(listEl, items, emptyText) {
         if (!listEl) return;
         const sig = items.length
-          ? items.map(it => `${it.text}\u0001${it.className || ''}\u0001${it.title || ''}`).join('\u0002')
+          ? items.map(it => `${it.text}\u0001${it.className || ''}\u0001${it.title || ''}\u0001${it.withDot ? 1 : 0}`).join('\u0002')
           : `__EMPTY__:${emptyText || ''}`;
         if (listEl.dataset.sig === sig) return;
         listEl.dataset.sig = sig;
@@ -1230,7 +2221,7 @@
           return;
         }
         items.forEach(it => {
-          listEl.appendChild(makeChip(it.text, it.className, it.title, it.onClick));
+          listEl.appendChild(makeChip(it.text, it.className, it.title, it.onClick, it.withDot));
         });
       }
 
@@ -1328,7 +2319,7 @@
           const parts = [];
           if (offlineHosts > 0) parts.push(`${offlineHosts} 離線`);
           if (reconnectingHosts > 0) parts.push(`${reconnectingHosts} 重連中`);
-          document.getElementById('kpi-hosts-sub').textContent = parts.join(' • ');
+          document.getElementById('kpi-hosts-sub').textContent = parts.join(' · ');
         }
 
         // KPI 2: 空閒 GPU
@@ -1340,7 +2331,7 @@
           const modelSummary = Array.from(freeModelCounts.entries())
             .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
             .map(([m, c]) => `${m} ×${c}`)
-            .join(' • ');
+            .join(' · ');
           document.getElementById('kpi-gpus-sub').textContent = modelSummary;
         } else {
           document.getElementById('kpi-gpus-sub').textContent = totalGpus > 0 ? '目前全部使用中' : '無偵測到 GPU';
@@ -1357,7 +2348,7 @@
           const parts = [];
           if (critCount > 0) parts.push(`${critCount} 嚴重`);
           if (warnCount > 0) parts.push(`${warnCount} 注意`);
-          document.getElementById('kpi-alerts-sub').textContent = parts.join(' • ');
+          document.getElementById('kpi-alerts-sub').textContent = parts.join(' · ');
         }
 
         // KPI 4: 活躍運算
@@ -1374,19 +2365,19 @@
         const downEntries = entries.filter(e => !e.online);
         offlineRow.hidden = downEntries.length === 0;
         renderChipList(offlineList, downEntries.map(e => {
-          let label = `${e.name} • 離線`;
+          let label = `${e.name} · 離線`;
           let cls = 'chip-crit';
           if (e.reconnecting) {
-            label = `${e.name} • 重連中`;
+            label = `${e.name} · 重連中`;
             cls = 'chip-warn';
           } else if (e.nextRetryMs != null) {
             const remain = Math.ceil((e.nextRetryMs - now) / 1000);
-            label = `${e.name} • ${remain > 0 ? `${remain}s 後重試` : '即將重試'}`;
+            label = `${e.name} · ${remain > 0 ? `${remain}s 後重試` : '即將重試'}`;
           }
-          return { text: label, className: cls, title: `點擊跳轉至 ${e.name}`, onClick: () => jumpToServer(e.name) };
+          return { text: label, className: cls, title: `點擊跳轉至 ${e.name}`, onClick: () => jumpToServer(e.name), withDot: true };
         }));
 
-        // Row 2: 資源 / 硬碟警示（嚴重排前面）
+        // Row 2: 資源 / 硬碟警示
         const alertRow = document.getElementById('ov-alert-row');
         const alertList = document.getElementById('ov-alert-list');
         alertRow.hidden = allAlerts.length === 0;
@@ -1395,10 +2386,11 @@
           text: a.label,
           className: a.severity === 'crit' ? 'chip-crit' : 'chip-warn',
           title: a.title,
-          onClick: () => jumpToServer(a.server)
+          onClick: () => jumpToServer(a.server),
+          withDot: true
         })));
 
-        // Row 3: 可用 GPU 快捷列
+        // Row 3: 可用 GPU
         const freeList = document.getElementById('ov-free-list');
         const freeServers = entries.filter(e => e.online && e.freeGpus.length > 0);
         renderChipList(
@@ -1415,16 +2407,17 @@
               .map(([m, info]) => info.count > 1 ? `${m} ×${info.count}` : `${m} (${formatGiB(info.maxFreeMb)})`)
               .join(', ');
             return {
-              text: `${e.name} • ${summary}`,
+              text: `${e.name} · ${summary}`,
               className: 'chip-ok',
               title: `點擊跳轉至 ${e.name}`,
-              onClick: () => jumpToServer(e.name)
+              onClick: () => jumpToServer(e.name),
+              withDot: true
             };
           }),
           totalGpus > 0 ? '目前無空閒 GPU' : '尚無 GPU 資料'
         );
 
-        // Row 4: 使用中（點擊快速依該使用者篩選）
+        // Row 4: 使用中
         const usersRow = document.getElementById('ov-users-row');
         const usersList = document.getElementById('ov-users-list');
         usersRow.hidden = activeUserList.length === 0;
@@ -1432,7 +2425,7 @@
           const filterVal = u.searchValue || u.key;
           const isSelected = searchQuery.trim().toLowerCase() === filterVal.toLowerCase();
           return {
-            text: `${u.shortDisplay} (${u.gpuKeys.size}卡 • ${formatGiB(u.memMb)})`,
+            text: `${u.shortDisplay} (${u.gpuKeys.size}卡 · ${formatGiB(u.memMb)})`,
             className: isSelected ? 'chip-user active' : 'chip-user',
             title: isSelected ? '點擊取消使用者篩選' : `點擊篩選 ${u.display} 正在使用的主機`,
             onClick: () => {
@@ -1454,33 +2447,36 @@
         document.getElementById('ov-all-summary').textContent = `全部主機清單 (${totalHosts})`;
         const allList = document.getElementById('ov-all-list');
         renderChipList(allList, entries.map(e => {
-          const icon = e.online ? '🟢' : (e.reconnecting ? '🟡' : '🔴');
-          const cls = e.online ? (e.alerts.some(a => a.severity === 'crit') ? 'chip-crit' : (e.alerts.length ? 'chip-warn' : 'chip-ok')) : (e.reconnecting ? 'chip-warn' : 'chip-crit');
-          return { text: `${icon} ${e.name}`, className: cls, title: `點擊跳轉至 ${e.name}`, onClick: () => jumpToServer(e.name) };
+          const cls = e.online
+            ? (e.alerts.some(a => a.severity === 'crit') ? 'chip-crit' : (e.alerts.length ? 'chip-warn' : 'chip-ok'))
+            : (e.reconnecting ? 'chip-warn' : 'chip-crit');
+          return { text: e.name, className: cls, title: `點擊跳轉至 ${e.name}`, onClick: () => jumpToServer(e.name), withDot: true };
         }));
 
-        // 更新篩選按鈕計數與 active 樣式
+        // 篩選按鈕
         const counts = {
           all: totalHosts,
           free: entries.filter(e => e.online && e.freeGpus.length > 0).length,
           vram16: entries.filter(e => e.online && e.maxFreeVramMb >= VRAM_FILTER_16G_MB).length,
           vram24: entries.filter(e => e.online && e.maxFreeVramMb >= VRAM_FILTER_24G_MB).length,
-          alert: entries.filter(e => e.hasAnomaly).length,
+          alert: entries.filter(e => e.hasAnomaly).length
         };
         const labels = {
           all: `全部 (${counts.all})`,
           free: `空閒 GPU (${counts.free})`,
-          vram16: `剩 ≥16G (${counts.vram16})`,
-          vram24: `剩 ≥24G (${counts.vram24})`,
-          alert: `僅異常 (${counts.alert})`,
+          vram16: `剩餘 ≥16G (${counts.vram16})`,
+          vram24: `剩餘 ≥24G (${counts.vram24})`,
+          alert: `僅異常 (${counts.alert})`
         };
         document.querySelectorAll('#filter-buttons .filter-btn').forEach(btn => {
           const f = btn.dataset.filter;
           if (labels[f]) btn.textContent = labels[f];
-          btn.classList.toggle('active', f === activeFilter);
+          const isActive = f === activeFilter;
+          btn.classList.toggle('active', isActive);
+          btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
         });
 
-        // 套用篩選與搜尋至下方主機卡片
+        // 套用篩選與搜尋
         const tokens = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
         let visibleCount = 0;
         entries.forEach(e => {
@@ -1498,9 +2494,16 @@
           }
           const matchSearch = tokens.length === 0 || tokens.every(tok => e.searchText.includes(tok));
           const show = matchFilter && matchSearch;
+          const wasHidden = st.card.style.display === 'none';
           st.card.style.display = show ? '' : 'none';
+          if (wasHidden && show && Array.isArray(st.gpuCharts)) {
+            requestAnimationFrame(() => {
+              st.gpuCharts.forEach(ch => { if (ch) ch.resize(); });
+            });
+          }
           if (show) visibleCount += 1;
         });
+
         const emptyEl = document.getElementById('empty-filter');
         if (emptyEl) emptyEl.hidden = !(totalHosts > 0 && visibleCount === 0);
       }
@@ -1510,18 +2513,37 @@
         overviewRafId = requestAnimationFrame(renderOverview);
       }
 
-      // 綁定篩選與搜尋互動事件
+      function resetFilters() {
+        activeFilter = 'all';
+        searchQuery = '';
+        const input = document.getElementById('search-input');
+        if (input) input.value = '';
+        updateSearchClearBtn();
+        renderOverview();
+      }
+
       document.getElementById('filter-buttons').addEventListener('click', ev => {
         const btn = ev.target.closest('.filter-btn');
         if (!btn) return;
         activeFilter = btn.dataset.filter || 'all';
         renderOverview();
       });
+
       document.getElementById('search-input').addEventListener('input', ev => {
         searchQuery = ev.target.value || '';
         updateSearchClearBtn();
         renderOverview();
       });
+
+      document.getElementById('search-input').addEventListener('keydown', ev => {
+        if (ev.key === 'Escape' && searchQuery) {
+          searchQuery = '';
+          ev.target.value = '';
+          updateSearchClearBtn();
+          renderOverview();
+        }
+      });
+
       document.getElementById('search-clear').addEventListener('click', () => {
         searchQuery = '';
         const input = document.getElementById('search-input');
@@ -1532,6 +2554,8 @@
         updateSearchClearBtn();
         renderOverview();
       });
+
+      document.getElementById('reset-filter-btn').addEventListener('click', resetFilters);
 
       // 初始載入（含歷史）
       fetch('/api/servers').then(r => {
@@ -1554,7 +2578,6 @@
           const hasNewerLive = Boolean(existing && existing.lastUpdateMs && snapshotMs < existing.lastUpdateMs);
 
           if (!hasNewerLive) {
-            // 先批次灌入歷史（不逐點重繪），再呼叫 updateCard 套用最新點並重繪一次
             const seeded = setGpuHistory(k, gpuHist);
             updateCard(k, s);
             if (seeded && (s.error || s.last_error || s.online === false || !s.gpus || !s.gpus.length)) {
@@ -1563,10 +2586,9 @@
               });
             }
           } else {
-            // WebSocket 已先收到較新資料：保留即時點接在舊歷史之後，避免時間軸倒退或覆蓋新狀態
             const liveTail = existing.gpuCharts.map(ch => ({
               labels: [...ch.data.labels],
-              data: [...ch.data.datasets[0].data],
+              data: [...ch.data.datasets[0].data]
             }));
             if (setGpuHistory(k, gpuHist)) {
               liveTail.forEach((tail, idx) => {
@@ -1612,7 +2634,7 @@
         updateCard(msg.name, msg);
       });
 
-      // Fallback polling：僅在 WebSocket 斷線或過久未收到更新時啟動，且不拉 history
+      // Fallback polling
       setInterval(() => {
         if (socket.connected && (Date.now() - lastSocketTs) < SOCKET_STALE_MS) {
           return;
@@ -1639,14 +2661,13 @@
           });
       }, FALLBACK_POLL_MS);
 
-      // 每 1 秒更新一次離線/重連倒數與總覽狀態，並檢查是否過久未更新 → 標成離線
+      // 每 1 秒更新一次離線/重連倒數與總覽狀態
       setInterval(() => {
         const now = Date.now();
         Object.values(store).forEach(st => {
           if (!st || !st.card) return;
           const last = st.lastUpdateMs;
           if (st.isOffline || !last) {
-            // 明確離線、重連中或沒有成功更新過就維持對應狀態並刷新倒數
             renderStatus(st.card, false, st);
             return;
           }
