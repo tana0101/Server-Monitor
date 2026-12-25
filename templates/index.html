@@ -75,8 +75,9 @@
       }
       .proc-list { margin-top: 2px; }
       .proc-list code { background:#f5f5f5; padding:0 4px; border-radius:3px; }
-      .status-online  { color: #16a34a; font-weight: 700; } /* 綠色粗體 */
-      .status-offline { color: #dc2626; font-weight: 700; } /* 紅色粗體 */
+      .status-online       { color: #16a34a; font-weight: 700; } /* 綠色粗體 */
+      .status-reconnecting { color: #d97706; font-weight: 700; } /* 橘黃色粗體 */
+      .status-offline      { color: #dc2626; font-weight: 700; } /* 紅色粗體 */
     </style>
   </head>
   <body>
@@ -232,17 +233,32 @@
         }
       }
 
-      function renderStatus(card, isOnline) {
+      function renderStatus(card, isOnline, st) {
         const el = card.querySelector('.status');
         if (!el) return;
-        el.classList.remove('status-online', 'status-offline');
+        el.classList.remove('status-online', 'status-reconnecting', 'status-offline');
         if (isOnline) {
           el.textContent = '🟢 上線';
           el.classList.add('status-online');
-        } else {
-          el.textContent = '🔴 離線';
-          el.classList.add('status-offline');
+          return;
         }
+        if (st && st.reconnecting) {
+          const attempt = (st.retryCount || 0) + 1;
+          el.textContent = attempt > 1 ? `🟡 重連中...（第 ${attempt} 次嘗試）` : '🟡 重連中...';
+          el.classList.add('status-reconnecting');
+          return;
+        }
+        let detail = '';
+        if (st && st.retryCount > 0) {
+          const parts = [`第 ${st.retryCount} 次失敗`];
+          if (st.nextRetryMs != null) {
+            const remain = Math.ceil((st.nextRetryMs - Date.now()) / 1000);
+            parts.push(remain > 0 ? `${remain}s 後重試` : '即將重試');
+          }
+          detail = `（${parts.join('，')}）`;
+        }
+        el.textContent = `🔴 離線${detail}`;
+        el.classList.add('status-offline');
       }
       
       function renderGpuCanvases(name, gpuCount) {
@@ -403,12 +419,24 @@
       
         const card = st.card;
       
-        // 如果是錯誤或明確離線（例如 SSH 連不上），直接標為離線並保留錯誤訊息
+        // 如果是錯誤、重連中或明確離線（例如 SSH 連不上），直接標為離線/重連中並保留錯誤訊息
         const errMsg = payload.error || payload.last_error;
-        if (errMsg || payload.online === false) {
+        if (errMsg || payload.online === false || payload.reconnecting) {
           st.isOffline = true;
+          st.reconnecting = Boolean(payload.reconnecting);
+          st.retryCount = typeof payload.retry_count === 'number' ? payload.retry_count : (st.retryCount || 0);
+          if (st.reconnecting) {
+            st.nextRetryMs = null;
+          } else if (payload.next_retry_at) {
+            const retryMs = new Date(payload.next_retry_at).getTime();
+            st.nextRetryMs = Number.isFinite(retryMs) ? retryMs : null;
+          } else if (typeof payload.retry_in_sec === 'number') {
+            st.nextRetryMs = Date.now() + payload.retry_in_sec * 1000;
+          } else {
+            st.nextRetryMs = null;
+          }
           st.lastUpdateMs = null;
-          renderStatus(card, false);
+          renderStatus(card, false, st);
           if (data.last_update) {
             const d = new Date(data.last_update);
             card.querySelector('.last-date').textContent = formatLocalDate(d);
@@ -416,10 +444,17 @@
           }
           // 額外把錯誤訊息放到 CPU 行方便排查
           const cpuEl = card.querySelector('.cpu');
-          if (cpuEl) cpuEl.textContent = errMsg || 'Offline';
+          if (cpuEl && errMsg) {
+            cpuEl.textContent = errMsg;
+          } else if (cpuEl && !st.reconnecting) {
+            cpuEl.textContent = 'Offline';
+          }
           return;
         }
         st.isOffline = false;
+        st.reconnecting = false;
+        st.retryCount = 0;
+        st.nextRetryMs = null;
       
         // 基本資訊
         if (data.last_update) {
@@ -618,25 +653,25 @@
           });
       }, FALLBACK_POLL_MS);
 
-      // 每 2 秒檢查一次每台 server 是否過久未更新 → 標成離線
+      // 每 1 秒更新一次離線/重連倒數，並檢查是否過久未更新 → 標成離線
       setInterval(() => {
         const now = Date.now();
         Object.values(store).forEach(st => {
           if (!st || !st.card) return;
           const last = st.lastUpdateMs;
           if (st.isOffline || !last) {
-            // 明確離線或沒有成功更新過就視為離線
-            renderStatus(st.card, false);
+            // 明確離線、重連中或沒有成功更新過就維持對應狀態並刷新倒數
+            renderStatus(st.card, false, st);
             return;
           }
           const ageSec = (now - last) / 1000;
           if (ageSec > OFFLINE_SECS) {
-            renderStatus(st.card, false);
+            renderStatus(st.card, false, st);
           } else {
-            renderStatus(st.card, true);
+            renderStatus(st.card, true, st);
           }
         });
-      }, 2000);
+      }, 1000);
     </script>
   </body>
 </html>

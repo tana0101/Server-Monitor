@@ -8,7 +8,7 @@ import threading
 import time
 import traceback
 from collections import deque
-from datetime import datetime
+from datetime import datetime, timezone
 
 import paramiko
 from flask import Flask, render_template, jsonify, request
@@ -17,8 +17,37 @@ from flask_socketio import SocketIO
 # --- CONFIG ---
 SERVERS_FILE = "servers.json"
 POLL_INTERVAL = 5  # seconds
+SSH_TIMEOUT = 10  # seconds (connect & command read timeout)
+SSH_KEEPALIVE_INTERVAL = 30  # seconds
+RECONNECT_MAX_BACKOFF = 30  # seconds (exponential backoff cap when offline)
 HISTORY_LEN = 120  # keep last N datapoints per server (matches frontend)
 USER_FULLNAME_CACHE_TTL = 3600  # seconds (per-server fullname cache TTL)
+
+SEC_STAT = "__SM_STAT__"
+SEC_FREE = "__SM_FREE__"
+SEC_DF = "__SM_DF__"
+SEC_GPU = "__SM_GPU__"
+SEC_PROCS = "__SM_PROCS__"
+SEC_PS = "__SM_PS__"
+_SECTION_MARKERS = {SEC_STAT, SEC_FREE, SEC_DF, SEC_GPU, SEC_PROCS, SEC_PS}
+
+_POLL_SCRIPT = (
+    f"echo {SEC_STAT}; head -n1 /proc/stat; "
+    f"echo {SEC_FREE}; free -m; "
+    f"echo {SEC_DF}; df -P -B1 -x tmpfs -x devtmpfs -x squashfs -x efivarfs -x overlay; "
+    f"echo {SEC_GPU}; "
+    "if command -v nvidia-smi >/dev/null 2>&1; then "
+    "nvidia-smi --query-gpu=uuid,name,utilization.gpu,memory.total,memory.used,power.draw,power.limit --format=csv,noheader,nounits; "
+    f"echo {SEC_PROCS}; "
+    "PROCS=$(nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_memory --format=csv,noheader,nounits 2>/dev/null || true); "
+    'printf "%s\\n" "$PROCS"; '
+    'if [ -n "$PROCS" ]; then '
+    f"echo {SEC_PS}; ps -eo pid=,user:64=; "
+    "fi; "
+    "fi"
+)
+# 透過 sh -c 執行以確保帳號預設 shell 非 POSIX 時（如 fish/csh）仍可正常運作
+POLL_COMMAND = "sh -c " + shlex.quote(_POLL_SCRIPT)
 
 # --- Global store ---
 # metrics_store[server_name] = {
@@ -47,11 +76,41 @@ socketio = SocketIO(
 
 
 # --- SSH helpers ---
-def ssh_run_command(client: paramiko.SSHClient, cmd: str, timeout=10):
+def ssh_run_command(client: paramiko.SSHClient, cmd: str, timeout=SSH_TIMEOUT):
     stdin, stdout, stderr = client.exec_command(cmd, timeout=timeout)
-    out = stdout.read().decode("utf-8", errors="ignore")
-    err = stderr.read().decode("utf-8", errors="ignore")
-    return out, err
+    channel = stdout.channel
+    try:
+        # 避免遠端指令卡死（如 NFS/GPU hang）時 stdout.read() 永久阻塞
+        channel.settimeout(timeout)
+        out = stdout.read().decode("utf-8", errors="ignore")
+        err = stderr.read().decode("utf-8", errors="ignore")
+        return out, err
+    finally:
+        for stream in (stdin, stdout, stderr):
+            try:
+                stream.close()
+            except Exception:
+                pass
+        try:
+            channel.close()
+        except Exception:
+            pass
+
+
+def is_ssh_connected(client) -> bool:
+    if client is None:
+        return False
+    transport = client.get_transport()
+    return transport is not None and transport.is_active()
+
+
+def close_ssh_client(client):
+    if client is None:
+        return
+    try:
+        client.close()
+    except Exception:
+        pass
 
 
 def connect_ssh(server_info):
@@ -60,24 +119,47 @@ def connect_ssh(server_info):
     
     port = server_info.get("port", 22)
     username = server_info["username"]
-    
+    connect_kwargs = {
+        "hostname": server_info["host"],
+        "port": port,
+        "username": username,
+        "timeout": SSH_TIMEOUT,
+        "banner_timeout": SSH_TIMEOUT,
+        "auth_timeout": SSH_TIMEOUT,
+    }
     if "private_key" in server_info:
-        client.connect(
-            server_info["host"],
-            port=port,
-            username=username,
-            key_filename=server_info["private_key"],
-            timeout=10
-        )
+        connect_kwargs["key_filename"] = server_info["private_key"]
     else:
-        client.connect(
-            server_info["host"],
-            port=port,
-            username=username,
-            password=server_info.get("password"),
-            timeout=10
-        )
-    return client
+        connect_kwargs["password"] = server_info.get("password")
+
+    try:
+        client.connect(**connect_kwargs)
+        transport = client.get_transport()
+        if transport is not None:
+            transport.set_keepalive(SSH_KEEPALIVE_INTERVAL)
+        return client
+    except Exception:
+        close_ssh_client(client)
+        raise
+
+
+def parse_poll_output(out: str) -> dict:
+    """將合併指令的輸出依區段標記拆成 dict。"""
+    sections = {}
+    current = None
+    buf = []
+    for line in out.splitlines():
+        stripped = line.strip()
+        if stripped in _SECTION_MARKERS:
+            if current is not None:
+                sections[current] = "\n".join(buf)
+            current = stripped
+            buf = []
+        elif current is not None:
+            buf.append(line)
+    if current is not None:
+        sections[current] = "\n".join(buf)
+    return sections
 
 
 # --- Parsers ---
@@ -102,26 +184,27 @@ def _read_cpu_idle_total_line(line: str):
     total = sum(nums)
     return idle_all, total
 
-def get_cpu_usage_percent(client, interval=0.5):
+def calc_cpu_usage_percent(stat_out: str, prev_cpu):
     """
-    以 interval 秒為窗口，計算 CPU 使用率百分比。
-    使用 (1 - (idle2-idle1)/(total2-total1)) * 100。
+    由前後兩次 /proc/stat 第一行的差值計算 CPU 使用率百分比。
+    回傳 (usage_pct_or_None, curr_cpu_or_None)。
     """
-    out1, _ = ssh_run_command(client, "head -n1 /proc/stat")
-    idle1, total1 = _read_cpu_idle_total_line(out1)
-    if idle1 is None or total1 is None:
-        return None
-    time.sleep(interval)
-    out2, _ = ssh_run_command(client, "head -n1 /proc/stat")
-    idle2, total2 = _read_cpu_idle_total_line(out2)
+    first_line = stat_out.splitlines()[0] if stat_out and stat_out.strip() else ""
+    idle2, total2 = _read_cpu_idle_total_line(first_line)
     if idle2 is None or total2 is None:
-        return None
+        return None, None
+    curr_cpu = (idle2, total2)
+    if prev_cpu is None:
+        return None, curr_cpu
+    idle1, total1 = prev_cpu
     totald = total2 - total1
-    idled  = idle2 - idle1
-    if totald <= 0:
-        return None
+    idled = idle2 - idle1
+    if totald <= 0 or idled < 0:
+        # 計數器重置或主機重開機時，重新建立基準值
+        return None, curr_cpu
     usage = (1.0 - (idled / totald)) * 100.0
-    return round(usage, 2)
+    usage = max(0.0, min(100.0, usage))
+    return round(usage, 2), curr_cpu
 
 def parse_free(out):
     try:
@@ -340,72 +423,105 @@ def get_fullname_for_user(client, server_name, username):
     user_fullname_cache[key] = (fullname, now + USER_FULLNAME_CACHE_TTL)
     return fullname
 
+def _build_retry_state(retry_in_sec):
+    next_retry_at = datetime.fromtimestamp(
+        time.time() + retry_in_sec,
+        tz=timezone.utc
+    ).isoformat().replace("+00:00", "Z")
+    return next_retry_at
+
+
 def poll_server_loop(server_info):
     name = server_info.get("name") or server_info["host"]
     metrics_store.setdefault(name, {})
+    client = None
+    prev_cpu = None
+    backoff = POLL_INTERVAL
+    retry_count = 0
+
+    def emit_offline(err_msg, retry_in_sec=None, next_retry_at=None, reconnecting=False):
+        metrics_store[name]["online"] = False
+        metrics_store[name]["reconnecting"] = reconnecting
+        metrics_store[name]["last_error"] = err_msg
+        metrics_store[name]["retry_count"] = retry_count
+        metrics_store[name]["retry_in_sec"] = retry_in_sec
+        metrics_store[name]["next_retry_at"] = next_retry_at
+
+        socketio.emit("server_update", {
+            "name": name,
+            "order": server_order.get(name),
+            "online": False,
+            "reconnecting": reconnecting,
+            "error": err_msg,
+            "retry_count": retry_count,
+            "retry_in_sec": retry_in_sec,
+            "next_retry_at": next_retry_at,
+            "metrics": None
+        })
+
     while True:
-        try:
+        loop_start = time.monotonic()
+
+        if not is_ssh_connected(client):
+            close_ssh_client(client)
             client = None
+            prev_cpu = None
+            if retry_count > 0:
+                emit_offline(
+                    metrics_store[name].get("last_error"),
+                    retry_in_sec=0,
+                    next_retry_at=None,
+                    reconnecting=True,
+                )
             try:
                 client = connect_ssh(server_info)
             except Exception as e:
+                retry_count += 1
                 err_msg = f"SSH connect error: {e}"
-                # 標註離線狀態
-                metrics_store[name]["online"] = False
-                metrics_store[name]["last_error"] = err_msg
-
-                # 推播統一結構，明確告知離線
-                socketio.emit("server_update", {
-                    "name": name,
-                    "order": server_order.get(name),
-                    "online": False,
-                    "error": err_msg,
-                    "metrics": None
-                })
-                time.sleep(POLL_INTERVAL)
+                next_retry_at = _build_retry_state(backoff)
+                emit_offline(
+                    err_msg,
+                    retry_in_sec=backoff,
+                    next_retry_at=next_retry_at,
+                    reconnecting=False,
+                )
+                time.sleep(backoff)
+                backoff = min(backoff * 2, RECONNECT_MAX_BACKOFF)
                 continue
 
-            # 即時 CPU 使用率 (%)
-            cpu_usage_pct = get_cpu_usage_percent(client, interval=0.5)
-            
+        try:
+            # 單一遠端指令一次取得 /proc/stat、free、df、GPU 與必要的 ps
+            out_all, err_all = ssh_run_command(client, POLL_COMMAND, timeout=SSH_TIMEOUT)
+            sections = parse_poll_output(out_all)
+            if not (SEC_STAT in sections and SEC_FREE in sections and SEC_DF in sections):
+                raise RuntimeError("incomplete poll output from remote host")
+
+            # 跨次 poll 差值計算 CPU 使用率 (%)
+            cpu_usage_pct, prev_cpu = calc_cpu_usage_percent(sections[SEC_STAT], prev_cpu)
+
             # Memory (MB)
-            out_free, _ = ssh_run_command(client, "free -m")
-            mem_total, mem_used = parse_free(out_free)
+            mem_total, mem_used = parse_free(sections[SEC_FREE])
 
             # Disks (bytes, filtered & sorted by mount)
-            out_df, _ = ssh_run_command(
-                client,
-                "df -P -B1 -x tmpfs -x devtmpfs -x squashfs -x efivarfs -x overlay"
-            )
-            disks, disk_total_b, disk_used_b = parse_df_bytes(out_df)
+            disks, disk_total_b, disk_used_b = parse_df_bytes(sections[SEC_DF])
             disk_avail_b = sum(d["avail_bytes"] for d in disks)
             disk_usable_b = disk_used_b + disk_avail_b
             disk_used_pct = round(disk_used_b / disk_usable_b * 100, 1) if disk_usable_b > 0 else None
 
             # GPUs（忽略非致命 stderr 警告，改以解析內容驗證）
-            out_gpu, err_gpu = ssh_run_command(
-                client,
-                "nvidia-smi --query-gpu=uuid,name,utilization.gpu,memory.total,memory.used,power.draw,power.limit --format=csv,noheader,nounits"
-            )
+            out_gpu = sections.get(SEC_GPU, "")
             gpus = parse_nvidia_smi(out_gpu) if out_gpu and out_gpu.strip() else []
-            if gpus and err_gpu and err_gpu.strip():
-                print(f"[{name}] nvidia-smi warning: {err_gpu.strip()}")
+            if gpus and err_all and err_all.strip():
+                print(f"[{name}] nvidia-smi warning: {err_all.strip()}")
 
             for g in gpus:
                 g["procs"] = []
                 g["other_mem_mb"] = 0.0
 
-            # 僅在偵測到 GPU 時才查詢 compute process；有 process 時才查 ps / fullname
             if gpus:
-                out_procs, _ = ssh_run_command(
-                    client,
-                    "nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_memory --format=csv,noheader,nounits || true"
-                )
-                procs = parse_nvidia_procs(out_procs)
-
+                procs = parse_nvidia_procs(sections.get(SEC_PROCS, ""))
                 if procs:
-                    # 把 pid -> user 一次查出（指定寬度避免長帳號被截斷成 UID）
-                    out_ps, _ = ssh_run_command(client, "ps -eo pid=,user:64=")
+                    out_ps = sections.get(SEC_PS, "")
                     pid2user = {}
                     for line in out_ps.splitlines():
                         try:
@@ -414,7 +530,6 @@ def poll_server_loop(server_info):
                         except Exception:
                             continue
 
-                    # 以 uuid 分組後「掛」回 gpus
                     uuid2idx = {g.get("uuid"): i for i, g in enumerate(gpus)}
                     for r in procs:
                         idx = uuid2idx.get(r["gpu_uuid"])
@@ -432,11 +547,11 @@ def poll_server_loop(server_info):
                     compute_mem = sum(p.get("mem_used", 0.0) for p in g["procs"])
                     mem_used = g.get("mem_used")
                     g["other_mem_mb"] = round(max(0.0, mem_used - compute_mem), 1) if mem_used is not None else 0.0
-            
+
             ts = datetime.utcnow().isoformat() + "Z"
             rec = {
                 "last_update": ts,
-                "cpu_usage_pct": cpu_usage_pct,   
+                "cpu_usage_pct": cpu_usage_pct,
                 "mem_total_mb": mem_total,
                 "mem_used_mb": mem_used,
                 "disks": disks,
@@ -451,11 +566,15 @@ def poll_server_loop(server_info):
             }
 
             # update store
+            retry_count = 0
             metrics_store[name]["online"] = True
+            metrics_store[name]["reconnecting"] = False
             metrics_store[name]["last_error"] = None
+            metrics_store[name]["retry_count"] = 0
+            metrics_store[name]["retry_in_sec"] = None
+            metrics_store[name]["next_retry_at"] = None
             metrics_store[name].update(rec)
 
-            # history per GPU util
             # history per GPU memory (MB)
             ensure_gpu_history(name, len(gpus))
             for idx, g in enumerate(gpus):
@@ -470,31 +589,34 @@ def poll_server_loop(server_info):
                 "name": name,
                 "order": server_order.get(name),
                 "online": True,
+                "reconnecting": False,
                 "error": None,
+                "retry_count": 0,
+                "retry_in_sec": None,
+                "next_retry_at": None,
                 "metrics": rec
             })
-            client.close()
+
+            backoff = POLL_INTERVAL
+            elapsed = time.monotonic() - loop_start
+            time.sleep(max(0.0, POLL_INTERVAL - elapsed))
         except Exception as e:
-            # 👉 外層出錯同樣代表本次採集失敗，必須明確標為離線
+            # 採集或連線失敗：關閉長連線並重設 CPU 基準，下次迴圈重連並退避
+            close_ssh_client(client)
+            client = None
+            prev_cpu = None
+            retry_count += 1
+
             err_msg = f"poll error: {e}\n{traceback.format_exc()}"
-            metrics_store[name]["online"] = False
-            metrics_store[name]["last_error"] = err_msg
-            
-            socketio.emit("server_update", {
-                "name": name,
-                "order": server_order.get(name),
-                "online": False,
-                "error": err_msg,
-                "metrics": None
-            })
-        finally:
-            # 👉 確保無論成功或報錯，SSH 連線都會被乾淨關閉
-            if client:
-                try:
-                    client.close()
-                except Exception:
-                    pass
-        time.sleep(POLL_INTERVAL)
+            next_retry_at = _build_retry_state(backoff)
+            emit_offline(
+                err_msg,
+                retry_in_sec=backoff,
+                next_retry_at=next_retry_at,
+                reconnecting=False,
+            )
+            time.sleep(backoff)
+            backoff = min(backoff * 2, RECONNECT_MAX_BACKOFF)
 
 
 # --- Routes ---
@@ -517,6 +639,10 @@ def api_servers():
         entry = {
             "order": server_order.get(k, idx),
             "online": is_online,
+            "reconnecting": bool(v.get("reconnecting", False)),
+            "retry_count": v.get("retry_count", 0),
+            "retry_in_sec": v.get("retry_in_sec"),
+            "next_retry_at": v.get("next_retry_at"),
             "error": last_error,
             "last_error": last_error,
             "last_update": v.get("last_update"),
