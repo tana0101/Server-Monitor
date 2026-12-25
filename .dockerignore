@@ -1,0 +1,36 @@
+# 機密設定與金鑰（改由 docker-compose volume 唯讀掛載）
+servers.json
+server.json
+servers.example.json
+.env
+.env.*
+monitor_key*
+id_rsa*
+*.pem
+*.key
+
+# 版本控制與文件
+.git
+.gitignore
+docs/
+README.md
+README.zh-TW.md
+LICENSE
+
+# 部署設定（不需送進 build context）
+docker-compose*.yml
+Dockerfile
+.dockerignore
+
+# Python 暫存與虛擬環境
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+
+# 記錄檔與除錯輸出
+*.log
+error.txt
+log.txt
