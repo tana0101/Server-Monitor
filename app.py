@@ -244,14 +244,20 @@ def parse_nvidia_smi(out):
 
     for l in out.splitlines():
         parts = [p.strip() for p in l.split(",")]
+        if len(parts) < 5:
+            continue
         # 兼容舊版：可能只有前 5 欄
-        uuid = parts[0] if len(parts) > 0 else ""
-        name = parts[1] if len(parts) > 1 else ""
-        util = to_float_safe(parts[2]) if len(parts) > 2 else None
-        memt = to_float_safe(parts[3]) if len(parts) > 3 else None
-        memu = to_float_safe(parts[4]) if len(parts) > 4 else None
+        uuid = parts[0]
+        name = parts[1]
+        util = to_float_safe(parts[2])
+        memt = to_float_safe(parts[3])
+        memu = to_float_safe(parts[4])
         pdraw = to_float_safe(parts[5]) if len(parts) > 5 else None
         plimit = to_float_safe(parts[6]) if len(parts) > 6 else None
+
+        # 過濾混入 stdout 的警告或非 GPU 資料行
+        if not uuid.startswith(("GPU-", "MIG-")) and memt is None:
+            continue
 
         gpus.append({
             "uuid": uuid,
@@ -365,49 +371,56 @@ def poll_server_loop(server_info):
             disk_usable_b = disk_used_b + disk_avail_b
             disk_used_pct = round(disk_used_b / disk_usable_b * 100, 1) if disk_usable_b > 0 else None
 
-            # GPUs
+            # GPUs（忽略非致命 stderr 警告，改以解析內容驗證）
             out_gpu, err_gpu = ssh_run_command(
                 client,
                 "nvidia-smi --query-gpu=uuid,name,utilization.gpu,memory.total,memory.used,power.draw,power.limit --format=csv,noheader,nounits"
             )
-            gpus = parse_nvidia_smi(out_gpu) if out_gpu and not err_gpu else []
+            gpus = parse_nvidia_smi(out_gpu) if out_gpu and out_gpu.strip() else []
+            if gpus and err_gpu and err_gpu.strip():
+                print(f"[{name}] nvidia-smi warning: {err_gpu.strip()}")
 
-
-            # GPU processes（所有 GPU）
-            out_procs, _ = ssh_run_command(
-                client,
-                "nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_memory --format=csv,noheader,nounits || true"
-            )
-            procs = parse_nvidia_procs(out_procs)
-            
-            # 把 pid -> user 一次查出（避免逐一 ps 太慢）
-            out_ps, _ = ssh_run_command(client, "ps -eo pid=,user=")
-            pid2user = {}
-            for line in out_ps.splitlines():
-                try:
-                    pid_str, user = line.strip().split(None, 1)
-                    pid2user[int(pid_str)] = user.strip()
-                except Exception:
-                    continue
-                
-            # 以 uuid 分組後「掛」回 gpus
-            uuid2idx = {g.get("uuid"): i for i, g in enumerate(gpus)}
             for g in gpus:
                 g["procs"] = []
-            
-            for r in procs:
-                idx = uuid2idx.get(r["gpu_uuid"])
-                if idx is None:
-                    continue
-                user = pid2user.get(r["pid"], "?")
-                fullname = get_fullname_for_user(client, user) if user not in ("?", "") else ""
-                r["user"] = user
-                r["fullname"] = fullname
-                gpus[idx]["procs"].append(r)
+                g["other_mem_mb"] = 0.0
 
-            # 也可以排序一下（記憶體使用量由大到小）
-            for g in gpus:
-                g["procs"].sort(key=lambda x: x["mem_used"], reverse=True)
+            # 僅在偵測到 GPU 時才查詢 compute process；有 process 時才查 ps / fullname
+            if gpus:
+                out_procs, _ = ssh_run_command(
+                    client,
+                    "nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_memory --format=csv,noheader,nounits || true"
+                )
+                procs = parse_nvidia_procs(out_procs)
+
+                if procs:
+                    # 把 pid -> user 一次查出（避免逐一 ps 太慢）
+                    out_ps, _ = ssh_run_command(client, "ps -eo pid=,user=")
+                    pid2user = {}
+                    for line in out_ps.splitlines():
+                        try:
+                            pid_str, user = line.strip().split(None, 1)
+                            pid2user[int(pid_str)] = user.strip()
+                        except Exception:
+                            continue
+
+                    # 以 uuid 分組後「掛」回 gpus
+                    uuid2idx = {g.get("uuid"): i for i, g in enumerate(gpus)}
+                    for r in procs:
+                        idx = uuid2idx.get(r["gpu_uuid"])
+                        if idx is None:
+                            continue
+                        user = pid2user.get(r["pid"], "?")
+                        fullname = get_fullname_for_user(client, user) if user not in ("?", "") else ""
+                        r["user"] = user
+                        r["fullname"] = fullname
+                        gpus[idx]["procs"].append(r)
+
+                # 依顯存由大到小排序，並計算未列於 compute process 的差額顯存（如 Xorg/GUI 或驅動開銷）
+                for g in gpus:
+                    g["procs"].sort(key=lambda x: x["mem_used"], reverse=True)
+                    compute_mem = sum(p.get("mem_used", 0.0) for p in g["procs"])
+                    mem_used = g.get("mem_used")
+                    g["other_mem_mb"] = round(max(0.0, mem_used - compute_mem), 1) if mem_used is not None else 0.0
             
             ts = datetime.utcnow().isoformat() + "Z"
             rec = {

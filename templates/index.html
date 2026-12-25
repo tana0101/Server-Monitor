@@ -90,6 +90,7 @@
       const HISTORY_LEN = 120; // 與後端 app.py 的 HISTORY_LEN 保持一致
       const FALLBACK_POLL_MS = 5000;
       const SOCKET_STALE_MS = 15000; // 超過 15s 沒收到 WebSocket 更新（或已斷線）才啟用 fallback polling
+      const OTHER_GPU_MEM_THRESHOLD_MB = 200; // 未列於 compute process 的顯存差額達此門檻才提示（過濾驅動基礎開銷）
 
       function placeCardInOrder(name, order) {
         const st = store[name];
@@ -496,12 +497,19 @@
               }
             }
 
-            // 渲染該 GPU 的 process 使用者清單
+            // 渲染該 GPU 的 process 使用者清單（只列 compute process，顯存差額明顯時另行提示）
             const list = gpuGrid.querySelector(`.proc-list-${i}`);
             if (list) {
-              if (g.procs && g.procs.length) {
+              const procs = Array.isArray(g.procs) ? g.procs : [];
+              const otherMem = typeof g.other_mem_mb === 'number'
+                ? g.other_mem_mb
+                : (g.mem_used != null
+                    ? Math.max(0, g.mem_used - procs.reduce((sum, p) => sum + (Number(p.mem_used) || 0), 0))
+                    : 0);
+
+              if (procs.length) {
                 // 顯示前 5 個（可自行調）
-                const rows = g.procs.slice(0, 5).map(p => {
+                const rows = procs.slice(0, 5).map(p => {
                   const namePart = p.fullname ? `${p.user} (${p.fullname})` : p.user;
                   const procName = p.proc ? p.proc.split('/').pop() : '';
                   return `<div style="font-size:12px;line-height:1.3;">
@@ -510,7 +518,14 @@
                 }).join("");
                 list.innerHTML = rows;
               } else {
-                list.innerHTML = `<div style="font-size:12px;color:#888;">(no processes)</div>`;
+                list.innerHTML = `<div style="font-size:12px;color:#888;">${otherMem >= OTHER_GPU_MEM_THRESHOLD_MB ? '(no compute processes)' : '(no processes)'}</div>`;
+              }
+
+              if (otherMem >= OTHER_GPU_MEM_THRESHOLD_MB) {
+                const note = document.createElement('div');
+                note.style.cssText = 'font-size:12px;color:#888;line-height:1.3;margin-top:2px;';
+                note.textContent = `其他/GUI 顯存占用（未列於運算程序）：約 ${Math.round(otherMem)} MB`;
+                list.appendChild(note);
               }
             }
           });
