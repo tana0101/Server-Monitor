@@ -377,16 +377,23 @@
       
         const card = st.card;
       
-        // 如果是錯誤（例如 SSH 連不上），直接標為離線
-        if (payload.error) {
-          // 記錄為沒有可用的最後成功時間
+        // 如果是錯誤或明確離線（例如 SSH 連不上），直接標為離線並保留錯誤訊息
+        const errMsg = payload.error || payload.last_error;
+        if (errMsg || payload.online === false) {
+          st.isOffline = true;
           st.lastUpdateMs = null;
           renderStatus(card, false);
+          if (data.last_update) {
+            const d = new Date(data.last_update);
+            card.querySelector('.last-date').textContent = formatLocalDate(d);
+            card.querySelector('.last-time').textContent = makeTimeLabel(d);
+          }
           // 額外把錯誤訊息放到 CPU 行方便排查
           const cpuEl = card.querySelector('.cpu');
-          if (cpuEl) cpuEl.textContent = payload.error;
+          if (cpuEl) cpuEl.textContent = errMsg || 'Offline';
           return;
         }
+        st.isOffline = false;
       
         // 基本資訊
         if (data.last_update) {
@@ -507,7 +514,7 @@
             // 先批次灌入歷史（不逐點重繪），再呼叫 updateCard 套用最新點並重繪一次
             const seeded = setGpuHistory(k, gpuHist);
             updateCard(k, s);
-            if (seeded && (s.error || !s.gpus || !s.gpus.length)) {
+            if (seeded && (s.error || s.last_error || s.online === false || !s.gpus || !s.gpus.length)) {
               store[k].gpuCharts.forEach(chart => {
                 if (chart) chart.update('none');
               });
@@ -575,8 +582,8 @@
         Object.values(store).forEach(st => {
           if (!st || !st.card) return;
           const last = st.lastUpdateMs;
-          if (!last) {
-            // 沒有成功更新過就視為離線
+          if (st.isOffline || !last) {
+            // 明確離線或沒有成功更新過就視為離線
             renderStatus(st.card, false);
             return;
           }

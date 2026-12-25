@@ -477,9 +477,11 @@ def api_servers():
     snapshot = {}
     for k, v in metrics_store.items():
         is_online = v.get("online", False)
+        last_error = v.get("last_error")
         entry = {
             "online": is_online,
-            "last_error": v.get("last_error"),
+            "error": last_error,
+            "last_error": last_error,
             "last_update": v.get("last_update"),
             "cpu_usage_pct": v.get("cpu_usage_pct"),
             "mem_total_mb": v.get("mem_total_mb"),
