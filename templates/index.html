@@ -278,6 +278,13 @@
       }
       
       
+      function formatLocalDate(d) {
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
+      }
+
       function makeTimeLabel(ts) {
         const d = new Date(ts);
         // 24h: HH:MM:SS.mmm ；要 12h 就改成 d.toLocaleTimeString() + '.' + d.getMilliseconds()
@@ -349,8 +356,8 @@
         // 基本資訊
         if (data.last_update) {
           const d = new Date(data.last_update);
-          const dateStr = d.toISOString().split('T')[0];
-          const timeStr = d.toTimeString().split(' ')[0];
+          const dateStr = formatLocalDate(d);
+          const timeStr = makeTimeLabel(d);
           card.querySelector('.last-date').textContent = dateStr;
           card.querySelector('.last-time').textContent = timeStr;
         
