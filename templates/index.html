@@ -1248,6 +1248,7 @@
           lastMetricTs: null,
           highCpuStreak: 0,
           gpuIdleSince: {},
+          expandedProcs: new Set(),
           highlightTimer: null
         };
         placeCardInOrder(name, order);
@@ -1823,12 +1824,16 @@
                     ? Math.max(0, g.mem_used - procs.reduce((sum, p) => sum + (Number(p.mem_used) || 0), 0))
                     : 0);
 
+              if (!st.expandedProcs) st.expandedProcs = new Set();
+              const visibleKeys = new Set();
               list.innerHTML = '';
               if (procs.length) {
                 procs.slice(0, 5).forEach(p => {
                   const pInfo = getProcDisplayInfo(p);
                   const procName = p.proc ? p.proc.split('/').pop() : '';
                   const elapsedTxt = formatEtime(p.etime);
+                  const procKey = `${i}:${p.pid}`;
+                  visibleKeys.add(procKey);
 
                   const item = document.createElement('div');
                   item.className = 'proc-item';
@@ -1871,11 +1876,13 @@
                   if (p.mem_used != null) extraParts.push(`${Math.round(p.mem_used)} MB`);
 
                   if (extraParts.length) {
+                    const isExpanded = st.expandedProcs.has(procKey);
                     item.classList.add('is-expandable');
+                    if (isExpanded) item.classList.add('is-expanded');
                     item.tabIndex = 0;
                     item.setAttribute('role', 'button');
-                    item.setAttribute('aria-expanded', 'false');
-                    item.title = '點擊展開完整程序資訊';
+                    item.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+                    item.title = isExpanded ? '點擊收合程序資訊' : '點擊展開完整程序資訊';
 
                     const extra = document.createElement('div');
                     extra.className = 'proc-extra';
@@ -1886,6 +1893,12 @@
                       const next = !item.classList.contains('is-expanded');
                       item.classList.toggle('is-expanded', next);
                       item.setAttribute('aria-expanded', next ? 'true' : 'false');
+                      item.title = next ? '點擊收合程序資訊' : '點擊展開完整程序資訊';
+                      if (next) {
+                        st.expandedProcs.add(procKey);
+                      } else {
+                        st.expandedProcs.delete(procKey);
+                      }
                     };
                     item.addEventListener('click', toggleExtra);
                     item.addEventListener('keydown', ev => {
@@ -1911,6 +1924,14 @@
                 empty.textContent = otherMem >= OTHER_GPU_MEM_THRESHOLD_MB ? '(no compute processes)' : '(no processes)';
                 list.appendChild(empty);
               }
+
+              // 清理該 GPU 已結束程序的展開紀錄，避免長期開啟累積殘留
+              const gpuPrefix = `${i}:`;
+              Array.from(st.expandedProcs).forEach(k => {
+                if (k.startsWith(gpuPrefix) && !visibleKeys.has(k)) {
+                  st.expandedProcs.delete(k);
+                }
+              });
 
               if (otherMem >= OTHER_GPU_MEM_THRESHOLD_MB) {
                 const note = document.createElement('div');
