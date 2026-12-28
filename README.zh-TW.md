@@ -14,7 +14,38 @@
 
 ## Preview
 
-![Server Monitor Dashboard](docs/dashboard.png)
+![Server Monitor Demo](docs/assets/demo.gif)
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/feature-overview.png" alt="一頁總覽與快速篩選" />
+      <br />
+      <strong>一頁總覽與一鍵找空卡</strong><br />
+      即時統整在線主機、各型號空閒 GPU，支援依 <code>空閒 GPU</code>、<code>剩 ≥16G</code>、<code>剩 ≥24G</code> 或使用者一鍵篩選。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/feature-alerts.png" alt="異常告警與離線重連倒數" />
+      <br />
+      <strong>研究室異常告警與離線倒數</strong><br />
+      自動標示 GPU 過熱（≥80°C/85°C）、多人搶卡、磁碟水位（75%/90%）與斷線後的 SSH 自動重試倒數。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/feature-gpu-docker.png" alt="VRAM 趨勢圖與 Docker 程序展開" />
+      <br />
+      <strong>VRAM 趨勢 Tooltip 與 Docker 歸屬</strong><br />
+      滑過曲線即時讀取精確 GiB/MB 數值，點擊程序列即可展開完整指令路徑與 Docker Container ID（刷新不收合）。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/feature-mobile.png" alt="手機 RWD 響應式介面" />
+      <br />
+      <strong>手機／平板 RWD 響應式介面</strong><br />
+      自動收斂為直排卡片、不出現水平捲軸，出門在外也能用手機隨時查看誰在用卡、訓練是否完成。
+    </td>
+  </tr>
+</table>
 
 ## 為什麼選擇 Server Monitor？
 
@@ -306,7 +337,12 @@ server-monitor/
 ├── Dockerfile
 ├── docker-compose.yml
 ├── docs/
-│   └── dashboard.png
+│   └── assets/
+│       ├── demo.gif
+│       ├── feature-overview.png
+│       ├── feature-alerts.png
+│       ├── feature-gpu-docker.png
+│       └── feature-mobile.png
 ├── README.md
 ├── README.zh-TW.md
 └── README.zh-CN.md

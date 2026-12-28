@@ -14,7 +14,38 @@
 
 ## Preview
 
-![Server Monitor Dashboard](docs/dashboard.png)
+![Server Monitor Demo](docs/assets/demo.gif)
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/feature-overview.png" alt="Fleet Overview & Instant Filtering" />
+      <br />
+      <strong>Fleet Overview &amp; 1-Click Filtering</strong><br />
+      Check online hosts, idle GPUs by model, and filter by free VRAM (<code>Idle</code> / <code>≥16G</code> / <code>≥24G</code>) or active user in one click.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/feature-alerts.png" alt="Built-in Lab Alerts & Offline Countdown" />
+      <br />
+      <strong>Lab Alerts &amp; Reconnect Countdown</strong><br />
+      Highlights GPU overheating (≥80°C/85°C), multi-user contention, high disk usage (75%/90%), and live SSH retry countdowns.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/feature-gpu-docker.png" alt="GPU VRAM Chart & Docker Process Details" />
+      <br />
+      <strong>VRAM Trend Tooltip &amp; Docker Attribution</strong><br />
+      Hover VRAM history curves for exact GiB/MB readings, and click any process row to expand its Docker Container ID and full command path.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/feature-mobile.png" alt="Responsive Mobile Layout" />
+      <br />
+      <strong>Mobile-Friendly Responsive UI</strong><br />
+      Adapts cleanly to phones and tablets with zero horizontal overflow so you can check GPU availability anywhere.
+    </td>
+  </tr>
+</table>
 
 ## Why Server Monitor?
 
@@ -306,7 +337,12 @@ server-monitor/
 ├── Dockerfile
 ├── docker-compose.yml
 ├── docs/
-│   └── dashboard.png
+│   └── assets/
+│       ├── demo.gif
+│       ├── feature-overview.png
+│       ├── feature-alerts.png
+│       ├── feature-gpu-docker.png
+│       └── feature-mobile.png
 ├── README.md
 ├── README.zh-TW.md
 └── README.zh-CN.md

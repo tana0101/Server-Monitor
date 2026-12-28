@@ -14,7 +14,38 @@
 
 ## 效果预览
 
-![Server Monitor Dashboard](docs/dashboard.png)
+![Server Monitor Demo](docs/assets/demo.gif)
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/feature-overview.png" alt="集群总览与一键筛选" />
+      <br />
+      <strong>集群总览与一键找空闲卡</strong><br />
+      实时汇总在线主机与各型号空闲 GPU，支持按 <code>空闲 GPU</code>、<code>剩 ≥16G</code>、<code>剩 ≥24G</code> 或用户一键筛选。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/feature-alerts.png" alt="实验室异常告警与离线倒计时" />
+      <br />
+      <strong>实验室异常告警与离线倒计时</strong><br />
+      自动高亮 GPU 过热（≥80°C/85°C）、多人抢卡、磁盘水位（75%/90%）以及断线后的 SSH 自动重试倒计时。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/feature-gpu-docker.png" alt="显存趋势图与 Docker 进程详情" />
+      <br />
+      <strong>显存趋势 Tooltip 与 Docker 归属</strong><br />
+      悬停显存曲线查看精确 GiB/MB 数值，点击进程行即可展开完整命令路径与 Docker Container ID（刷新保持展开）。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/feature-mobile.png" alt="移动端 RWD 响应式界面" />
+      <br />
+      <strong>手机／平板 RWD 响应式界面</strong><br />
+      自动收敛为单列直排、无水平滚动条，随时在手机上查看显卡占用与训练进度。
+    </td>
+  </tr>
+</table>
 
 ## 为什么选择 Server Monitor？
 
@@ -306,7 +337,12 @@ server-monitor/
 ├── Dockerfile
 ├── docker-compose.yml
 ├── docs/
-│   └── dashboard.png
+│   └── assets/
+│       ├── demo.gif
+│       ├── feature-overview.png
+│       ├── feature-alerts.png
+│       ├── feature-gpu-docker.png
+│       └── feature-mobile.png
 ├── README.md
 ├── README.zh-TW.md
 └── README.zh-CN.md
