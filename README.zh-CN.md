@@ -14,18 +14,18 @@
 
 ## 效果预览
 
-![Server Monitor Demo](docs/assets/demo.gif)
+![Server Monitor Demo](docs/assets/zh-CN/demo.gif)
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/feature-overview.png" alt="集群总览与一键筛选" />
+      <img src="docs/assets/zh-CN/feature-overview.png" alt="集群总览与一键筛选" />
       <br />
       <strong>集群总览与一键找空闲卡</strong><br />
       实时汇总在线主机与各型号空闲 GPU，支持按 <code>空闲 GPU</code>、<code>剩 ≥16G</code>、<code>剩 ≥24G</code> 或用户一键筛选。
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/feature-alerts.png" alt="实验室异常告警与离线倒计时" />
+      <img src="docs/assets/zh-CN/feature-alerts.png" alt="实验室异常告警与离线倒计时" />
       <br />
       <strong>实验室异常告警与离线倒计时</strong><br />
       自动高亮 GPU 过热（≥80°C/85°C）、多人抢卡、磁盘水位（75%/90%）以及断线后的 SSH 自动重试倒计时。
@@ -33,13 +33,13 @@
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/feature-gpu-docker.png" alt="显存趋势图与 Docker 进程详情" />
+      <img src="docs/assets/zh-CN/feature-gpu-docker.png" alt="显存趋势图与 Docker 进程详情" />
       <br />
       <strong>显存趋势 Tooltip 与 Docker 归属</strong><br />
       悬停显存曲线查看精确 GiB/MB 数值，点击进程行即可展开完整命令路径与 Docker Container ID（刷新保持展开）。
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/feature-mobile.png" alt="移动端 RWD 响应式界面" />
+      <img src="docs/assets/zh-CN/feature-mobile.png" alt="移动端 RWD 响应式界面" />
       <br />
       <strong>手机／平板 RWD 响应式界面</strong><br />
       自动收敛为单列直排、无水平滚动条，随时在手机上查看显卡占用与训练进度。
@@ -66,6 +66,7 @@
 - **聚焦 GPU 状态监控**：实时展示 NVIDIA GPU 利用率、显存（VRAM）历史趋势图、功耗上限与温度，并同步显示主机 CPU、内存及各挂载点磁盘水位进度条。
 - **用户实名与 Docker 容器识别**：自动读取系统 GECOS 显示真实姓名、PID、进程名与已运行时长（`etime`），并通过 cgroup（v1 / v2）识别 Docker Container ID，不再满屏都是 `root`。
 - **内置实验室常见异常检测**：自动高亮**同卡多人抢显存（OOM 风险）**、**疑似闲置占卡**（显存占用 ≥ 30% 但利用率 ≤ 2% 持续 ≥ 5 分钟）、**GPU 过热**（≥ 80°C / ≥ 85°C）、各挂载点磁盘水位（75% / 90%）、系统内存吃紧与 CPU 持续满载。
+- **多语言界面（English / 繁體中文 / 简体中文）**：自动识别浏览器语言，右上角免刷新实时切换（`localStorage` 记忆）并支持 `?lang=` 参数；语言包以独立 JSON 存放于 `static/i18n/`，便于扩展其他语种。
 - **轻量且连接稳定**：单条合并 SSH 命令搭配 Keepalive 长连接低开销采集；支持 WebSocket 实时推送与 HTTP 轮询兜底、断线指数退避自动重连倒计时，并支持桌面／平板／手机响应式布局（RWD）。
 
 ## 工作原理
@@ -332,17 +333,14 @@ server-monitor/
 ├── app.py                  # Flask + Socket.IO 后端与 SSH 轮询采集
 ├── templates/
 │   └── index.html          # 轻量原生 HTML/CSS/Chart.js 仪表盘
+├── static/
+│   └── i18n/               # 独立 JSON 语言包（en、zh-TW、zh-CN）
 ├── servers.example.json    # 服务器配置模板
 ├── requirements.txt        # 锁定版本的 Python 依赖
 ├── Dockerfile
 ├── docker-compose.yml
 ├── docs/
-│   └── assets/
-│       ├── demo.gif
-│       ├── feature-overview.png
-│       ├── feature-alerts.png
-│       ├── feature-gpu-docker.png
-│       └── feature-mobile.png
+│   └── assets/             # 三语演示 GIF 与功能特写图（en、zh-TW、zh-CN）
 ├── README.md
 ├── README.zh-TW.md
 └── README.zh-CN.md

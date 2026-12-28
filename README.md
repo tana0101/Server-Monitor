@@ -14,18 +14,18 @@
 
 ## Preview
 
-![Server Monitor Demo](docs/assets/demo.gif)
+![Server Monitor Demo](docs/assets/en/demo.gif)
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/feature-overview.png" alt="Fleet Overview & Instant Filtering" />
+      <img src="docs/assets/en/feature-overview.png" alt="Fleet Overview & Instant Filtering" />
       <br />
       <strong>Fleet Overview &amp; 1-Click Filtering</strong><br />
       Check online hosts, idle GPUs by model, and filter by free VRAM (<code>Idle</code> / <code>≥16G</code> / <code>≥24G</code>) or active user in one click.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/feature-alerts.png" alt="Built-in Lab Alerts & Offline Countdown" />
+      <img src="docs/assets/en/feature-alerts.png" alt="Built-in Lab Alerts & Offline Countdown" />
       <br />
       <strong>Lab Alerts &amp; Reconnect Countdown</strong><br />
       Highlights GPU overheating (≥80°C/85°C), multi-user contention, high disk usage (75%/90%), and live SSH retry countdowns.
@@ -33,13 +33,13 @@
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/feature-gpu-docker.png" alt="GPU VRAM Chart & Docker Process Details" />
+      <img src="docs/assets/en/feature-gpu-docker.png" alt="GPU VRAM Chart & Docker Process Details" />
       <br />
       <strong>VRAM Trend Tooltip &amp; Docker Attribution</strong><br />
       Hover VRAM history curves for exact GiB/MB readings, and click any process row to expand its Docker Container ID and full command path.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/feature-mobile.png" alt="Responsive Mobile Layout" />
+      <img src="docs/assets/en/feature-mobile.png" alt="Responsive Mobile Layout" />
       <br />
       <strong>Mobile-Friendly Responsive UI</strong><br />
       Adapts cleanly to phones and tablets with zero horizontal overflow so you can check GPU availability anywhere.
@@ -66,6 +66,7 @@ In a shared GPU lab, the questions you ask every day are simple: **Which GPUs ar
 - **GPU-Focused Live Monitoring** — Real-time NVIDIA GPU utilization, VRAM trend charts, power draw/limit, and temperature, alongside host CPU, memory, and per-mount disk usage bars.
 - **User & Docker Container Attribution** — Displays Linux username + real name (GECOS), PID, process name, elapsed runtime (`etime`), and detects Docker container IDs (cgroup v1 & v2) instead of leaving everything as `root`.
 - **Built-in Lab Anomaly Detection** — Automatically highlights multi-user GPU contention (OOM risk), suspected idle GPU occupation (VRAM ≥ 30% with Util ≤ 2% for ≥ 5 min), GPU overheating (≥ 80°C / ≥ 85°C), high disk usage per mount (75% / 90%), RAM pressure, and sustained CPU load.
+- **Multi-Language UI (`en` / `zh-TW` / `zh-CN`)** — Auto-detects browser language, supports instant header switching (saved in `localStorage`) and `?lang=` URL overrides, with modular JSON locale packs in `static/i18n/` for easy community translations.
 - **Lightweight & Resilient** — Single combined SSH poll command over persistent keepalive connections, WebSocket real-time push with automatic HTTP polling fallback, exponential-backoff reconnect with live countdown, and responsive UI for desktop, tablet, and mobile.
 
 ## How It Works
@@ -332,17 +333,14 @@ server-monitor/
 ├── app.py                  # Flask + Socket.IO backend & SSH poller
 ├── templates/
 │   └── index.html          # Lightweight HTML/CSS/Chart.js dashboard
+├── static/
+│   └── i18n/               # Modular JSON locale packs (en, zh-TW, zh-CN)
 ├── servers.example.json    # Sample server configuration
 ├── requirements.txt        # Pinned Python dependencies
 ├── Dockerfile
 ├── docker-compose.yml
 ├── docs/
-│   └── assets/
-│       ├── demo.gif
-│       ├── feature-overview.png
-│       ├── feature-alerts.png
-│       ├── feature-gpu-docker.png
-│       └── feature-mobile.png
+│   └── assets/             # Localized demo GIFs & feature screenshots (en, zh-TW, zh-CN)
 ├── README.md
 ├── README.zh-TW.md
 └── README.zh-CN.md

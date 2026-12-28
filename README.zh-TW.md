@@ -14,18 +14,18 @@
 
 ## Preview
 
-![Server Monitor Demo](docs/assets/demo.gif)
+![Server Monitor Demo](docs/assets/zh-TW/demo.gif)
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/feature-overview.png" alt="一頁總覽與快速篩選" />
+      <img src="docs/assets/zh-TW/feature-overview.png" alt="一頁總覽與快速篩選" />
       <br />
       <strong>一頁總覽與一鍵找空卡</strong><br />
       即時統整在線主機、各型號空閒 GPU，支援依 <code>空閒 GPU</code>、<code>剩 ≥16G</code>、<code>剩 ≥24G</code> 或使用者一鍵篩選。
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/feature-alerts.png" alt="異常告警與離線重連倒數" />
+      <img src="docs/assets/zh-TW/feature-alerts.png" alt="異常告警與離線重連倒數" />
       <br />
       <strong>研究室異常告警與離線倒數</strong><br />
       自動標示 GPU 過熱（≥80°C/85°C）、多人搶卡、磁碟水位（75%/90%）與斷線後的 SSH 自動重試倒數。
@@ -33,13 +33,13 @@
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/feature-gpu-docker.png" alt="VRAM 趨勢圖與 Docker 程序展開" />
+      <img src="docs/assets/zh-TW/feature-gpu-docker.png" alt="VRAM 趨勢圖與 Docker 程序展開" />
       <br />
       <strong>VRAM 趨勢 Tooltip 與 Docker 歸屬</strong><br />
       滑過曲線即時讀取精確 GiB/MB 數值，點擊程序列即可展開完整指令路徑與 Docker Container ID（刷新不收合）。
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/feature-mobile.png" alt="手機 RWD 響應式介面" />
+      <img src="docs/assets/zh-TW/feature-mobile.png" alt="手機 RWD 響應式介面" />
       <br />
       <strong>手機／平板 RWD 響應式介面</strong><br />
       自動收斂為直排卡片、不出現水平捲軸，出門在外也能用手機隨時查看誰在用卡、訓練是否完成。
@@ -66,6 +66,7 @@
 - **聚焦 GPU 狀態監控**：即時呈現 NVIDIA GPU 使用率、VRAM 歷史趨勢圖、功耗上限與溫度，並同步顯示主機 CPU、記憶體與各掛載點磁碟水位進度條。
 - **使用者實名與 Docker 容器辨識**：自動讀取系統 GECOS 顯示真實姓名、PID、程序名稱與已運行時間（`etime`），並透過 cgroup（v1 / v2）辨識 Docker Container ID，不再只看到一堆 `root`。
 - **內建研究室常見異常告警**：自動標示**同卡多人搶顯存（OOM 風險）**、**疑似閒置佔卡**（VRAM ≥ 30% 但 Util ≤ 2% 持續 ≥ 5 分鐘）、**GPU 過熱**（≥ 80°C / ≥ 85°C）、磁碟各掛載點水位（75% / 90%）、系統 RAM 吃緊與 CPU 持續滿載。
+- **多國語言介面（English / 繁體中文 / 简体中文）**：自動偵測瀏覽器語系，右上角可免重整即時切換（`localStorage` 記憶）並支援 `?lang=` 參數；語言包獨立存放於 `static/i18n/`，方便擴充其他語系。
 - **輕量且連線穩定**：以單一合併 SSH 指令搭配 Keepalive 長連線低負擔採集；支援 WebSocket 即時推播與 HTTP 輪詢備援、斷線指數退避自動重連倒數，並具備桌機／平板／手機 RWD 響應式版面。
 
 ## 運作方式
@@ -332,17 +333,14 @@ server-monitor/
 ├── app.py                  # Flask + Socket.IO 後端與 SSH 輪詢採集
 ├── templates/
 │   └── index.html          # 輕量原生 HTML/CSS/Chart.js 儀表板
+├── static/
+│   └── i18n/               # 獨立 JSON 語言包（en、zh-TW、zh-CN）
 ├── servers.example.json    # 伺服器設定範例
 ├── requirements.txt        # 鎖定版本的 Python 相依套件
 ├── Dockerfile
 ├── docker-compose.yml
 ├── docs/
-│   └── assets/
-│       ├── demo.gif
-│       ├── feature-overview.png
-│       ├── feature-alerts.png
-│       ├── feature-gpu-docker.png
-│       └── feature-mobile.png
+│   └── assets/             # 三語示範 GIF 與功能特寫圖（en、zh-TW、zh-CN）
 ├── README.md
 ├── README.zh-TW.md
 └── README.zh-CN.md
