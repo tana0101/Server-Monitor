@@ -17,6 +17,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 複製主程式與前端模板（不複製 servers.json 與私鑰）
 COPY app.py .
 COPY templates/ ./templates/
+COPY static/ ./static/
 
 EXPOSE 5000
 
